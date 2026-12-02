@@ -68,12 +68,18 @@ def splat_arrays(obj):
 
 def extract(obj, mask, name, context, hidden=False):
     """New point cloud object holding the masked points, all public attributes copied
-    (hidden '.' attributes too when hidden=True)."""
+    (hidden '.' attributes too when hidden=True). The sam3_label copy lets the Result Overlay
+    draw on the extracted object as well."""
     import bpy
     src = obj.data
     k = int(mask.sum())
     pc = bpy.data.pointclouds.new(name)
     pc.resize(k)
+    if hasattr(src, "type"):            # 5.3: GAUSSIAN_SPLAT vs POINTS decides how the cloud is drawn
+        try:
+            pc.type = src.type
+        except (TypeError, AttributeError):
+            pass
     for a in src.attributes:
         if (a.name.startswith(".") and not hidden) or a.domain != "POINT":
             continue
