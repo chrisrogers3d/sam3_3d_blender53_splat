@@ -4,11 +4,37 @@ Segment a Gaussian splat (`POINTCLOUD` object with `radiance:base`, `scale`, ...
 SAM3, prompted by **text** or by **points clicked on the splat**. Pure numpy + stdlib in Blender;
 SAM3 runs in ComfyUI.
 
-**Requires:** ComfyUI on `http://127.0.0.1:8188` (`Z:\Comfy\ComfyUI\run_comfy_cu130.bat`) with
-`ComfyUI-SAM3` and `comfyui-blender-sam3-bridge` (for `BlenderSAM3SaveMask`).
+## Requirements
 
-**Install:** it's junctioned into `%APPDATA%\Blender Foundation\Blender\5.3\scripts\addons\splat_sam3_seg`,
-so edits here are live after an addon reload.
+- Blender 5.3 (the splat must be a point cloud object with `radiance:base` and `scale` attributes).
+- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) running and reachable from Blender
+  (default `http://127.0.0.1:8188`; change it under Settings in the panel).
+- These ComfyUI custom nodes, cloned into `ComfyUI/custom_nodes`:
+  - [ComfyUI-SAM3](https://github.com/PozzettiAndrea/ComfyUI-SAM3)
+  - [sam3_3d_blender](https://github.com/chrisrogers3d/sam3_3d_blender), which provides the
+    `BlenderSAM3SaveMask` node
+- The SAM3 checkpoint at `ComfyUI/models/sam3/sam3.pt` (the path is a setting).
+
+The addon itself needs no extra Python packages.
+
+## Install
+
+Clone the repo into Blender's addons folder under the name `splat_sam3_seg`:
+
+```
+git clone https://github.com/chrisrogers3d/sam3_3d_blender53_splat.git splat_sam3_seg
+```
+
+The addons folder is:
+
+- Windows: `%APPDATA%\Blender Foundation\Blender\5.3\scripts\addons`
+- macOS: `~/Library/Application Support/Blender/5.3/scripts/addons`
+- Linux: `~/.config/blender/5.3/scripts/addons`
+
+Then enable **SAM3 Splat Segmentation** in Edit > Preferences > Add-ons.
+
+If you download the ZIP from GitHub instead, unpack it and rename the folder to `splat_sam3_seg`
+before copying it in; the `-main` suffix GitHub adds is not a valid Python module name.
 
 ## Use
 
