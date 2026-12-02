@@ -1,0 +1,136 @@
+import bpy
+from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty,
+                       FloatVectorProperty, IntProperty, PointerProperty, StringProperty)
+
+PALETTE = [(0.95, 0.75, 0.15), (0.25, 0.5, 1.0), (0.25, 0.85, 0.35), (1.0, 0.3, 0.3),
+           (0.75, 0.35, 0.95), (0.15, 0.85, 0.85), (1.0, 0.55, 0.15), (0.9, 0.9, 0.9)]
+
+
+def _redraw(self, context):
+    for w in context.window_manager.windows:
+        for a in w.screen.areas:
+            if a.type == "VIEW_3D":
+                a.tag_redraw()
+
+
+def _overlay_dirty(self, context):
+    from . import draw
+    draw.invalidate()
+    _redraw(self, context)
+
+
+class SPLATSAM_Point(bpy.types.PropertyGroup):
+    co: FloatVectorProperty(name="Position", size=3, description="Object-local position")
+    positive: BoolProperty(name="Positive", default=True)
+
+
+class SPLATSAM_Segment(bpy.types.PropertyGroup):
+    name: StringProperty(name="Name", default="part")
+    mode: EnumProperty(name="Prompt", items=[
+        ("POINTS", "Points", "Click points on the splat; they are projected into every view where visible"),
+        ("TEXT", "Text", "SAM3 text grounding; comma-separate synonyms"),
+    ], default="POINTS")
+    text: StringProperty(name="Text", default="", description="Text prompt(s), comma separated")
+    color: FloatVectorProperty(name="Color", subtype="COLOR", size=3, min=0, max=1,
+                               default=(0.95, 0.75, 0.15), update=_overlay_dirty)
+    points: CollectionProperty(type=SPLATSAM_Point)
+
+
+class SPLATSAM_ObjectData(bpy.types.PropertyGroup):
+    segments: CollectionProperty(type=SPLATSAM_Segment)
+    index: IntProperty(default=0)
+
+
+class SPLATSAM_Settings(bpy.types.PropertyGroup):
+    server: StringProperty(name="ComfyUI", default="http://127.0.0.1:8188")
+    model_path: StringProperty(name="Model", default="models/sam3/sam3.pt")
+
+    crop_mode: EnumProperty(name="Crop", items=[
+        ("AUTO", "Auto", "Drop far floaters with a percentile bound"),
+        ("BOX", "Box Object", "Only points inside a box object (Empty cube or mesh bounds)"),
+        ("SELECTION", "Selection", "Only the points selected in edit mode"),
+    ], default="AUTO")
+    crop_percentile: FloatProperty(name="Percentile", default=1.0, min=0, max=20,
+                                   description="Per-axis percentile trimmed before padding")
+    box_object: PointerProperty(name="Box", type=bpy.types.Object)
+    alpha_min: FloatProperty(name="Min Opacity", default=0.02, min=0, max=1)
+
+    n_azimuth: IntProperty(name="Azimuths", default=8, min=2, max=24)
+    arc: FloatProperty(name="Orbit Arc", default=360, min=20, max=360,
+                       description="Spread views over this many degrees, centred on the viewport's "
+                                   "direction (narrow it for captures shot from one side)")
+    elev_low: FloatProperty(name="Low", default=10, min=-60, max=80, description="Low ring elevation (degrees)")
+    elev_high: FloatProperty(name="High", default=40, min=-60, max=80, description="High ring elevation (degrees)")
+    top_view: BoolProperty(name="Top", default=True)
+    resolution: IntProperty(name="Resolution", default=1024, min=256, max=2048)
+    splat_px: IntProperty(name="Min Splat px", default=1, min=1, max=7,
+                          description="Smallest footprint in pixels; larger splats use their Gaussian scale")
+    render_alpha: FloatProperty(name="Render Opacity", default=0.02, min=0, max=1,
+                                description="Splats below this opacity are left out of the SAM renders "
+                                            "(they still get labelled)")
+    depth_tol: FloatProperty(name="Depth Tol", default=0.01, min=0.001, max=0.5,
+                             description="Visibility tolerance, fraction of the crop size")
+
+    confidence: FloatProperty(name="Text Confidence", default=0.2, min=0.01, max=1)
+    min_frac: FloatProperty(name="Min Vote", default=0.2, min=0.01, max=1,
+                            description="Fraction of a point's views that must agree")
+    min_views: IntProperty(name="Min Views", default=3, min=1, max=32,
+                           description="A point must be seen in at least this many prompted views to get a label")
+    propagate: BoolProperty(name="Propagate", default=True,
+                            description="Second pass: re-prompt views where no click was visible from points already labelled")
+    others_negative: BoolProperty(name="Others as Negatives", default=True,
+                                  description="Other point-segments' clicks act as negative points")
+    zoom: BoolProperty(name="Zoom to Clicks", default=True,
+                       description="Point segments with 3+ clicks render only the splats inside a padded "
+                                   "box around the clicks, so the object fills the SAM image")
+    zoom_pad: FloatProperty(name="Zoom Pad", default=0.35, min=0.05, max=3,
+                            description="Padding of the zoom box, as a fraction of the clicks' largest extent. "
+                                        "The box grows by itself when the result presses against it")
+    click_bound: BoolProperty(name="Bound by Clicks", default=True,
+                              description="Point segments cannot hold splats outside their zoom box "
+                                          "(or, without zoom, a padded box around 3+ clicks)")
+    bound_pad: FloatProperty(name="Bound Pad", default=0.35, min=0.0, max=3,
+                             description="Without Zoom to Clicks: padding of the bound, as a fraction of "
+                                         "the clicks' largest extent")
+    cleanup: BoolProperty(name="Spatial Cleanup", default=True,
+                          description="After the vote: fill hidden splats from their neighbours, smooth "
+                                      "speckle and drop stray islands (re-apply without re-running SAM)")
+    voxel_frac: FloatProperty(name="Voxel", default=0.01, min=0.001, max=0.1, precision=3,
+                              description="Cleanup voxel size, fraction of the crop size")
+    fill_iters: IntProperty(name="Fill Steps", default=2, min=0, max=10,
+                            description="Voxel rings unseen splats are filled inwards from labelled ones")
+    smooth: FloatProperty(name="Smooth", default=0.7, min=0, max=1,
+                          description="Neighbourhood share another class needs before a splat flips (0 = off)")
+    min_island: FloatProperty(name="Min Island", default=0.05, min=0, max=1,
+                              description="Text segments drop pieces smaller than this fraction of their "
+                                          "largest piece. Point segments keep only the pieces with clicks")
+    instances: BoolProperty(name="Split Instances", default=True,
+                            description="Write sam3_instance: separate connected pieces per segment "
+                                        "(e.g. each figure of a 'nutcracker' text segment)")
+    instance_voxel: FloatProperty(name="Instance Voxel", default=0.005, min=0.001, max=0.05, precision=4,
+                                  description="Voxel size for splitting instances, fraction of the crop "
+                                              "size. Smaller separates touching objects but can break thin parts")
+    workdir: StringProperty(name="Work Dir", subtype="DIR_PATH", default="",
+                            description="Renders and masks (default: Blender temp)")
+
+    show_prompts: BoolProperty(name="Prompts", default=True, update=_redraw)
+    show_result: BoolProperty(name="Result Overlay", default=True, update=_overlay_dirty)
+    overlay_size: FloatProperty(name="Size", default=2.0, min=1, max=8, update=_redraw)
+    overlay_max: IntProperty(name="Max Points", default=400000, min=10000, max=4000000, update=_overlay_dirty)
+
+
+classes = (SPLATSAM_Point, SPLATSAM_Segment, SPLATSAM_ObjectData, SPLATSAM_Settings)
+
+
+def register():
+    for c in classes:
+        bpy.utils.register_class(c)
+    bpy.types.Object.splat_sam3 = PointerProperty(type=SPLATSAM_ObjectData)
+    bpy.types.Scene.splat_sam3 = PointerProperty(type=SPLATSAM_Settings)
+
+
+def unregister():
+    del bpy.types.Scene.splat_sam3
+    del bpy.types.Object.splat_sam3
+    for c in reversed(classes):
+        bpy.utils.unregister_class(c)

@@ -1,0 +1,88 @@
+# SAM3 Splat Segmentation (Blender 5.3 addon)
+
+Segment a Gaussian splat (`POINTCLOUD` object with `radiance:base`, `scale`, ...) into parts with
+SAM3, prompted by **text** or by **points clicked on the splat**. Pure numpy + stdlib in Blender;
+SAM3 runs in ComfyUI.
+
+**Requires:** ComfyUI on `http://127.0.0.1:8188` (`Z:\Comfy\ComfyUI\run_comfy_cu130.bat`) with
+`ComfyUI-SAM3` and `comfyui-blender-sam3-bridge` (for `BlenderSAM3SaveMask`).
+
+**Install:** it's junctioned into `%APPDATA%\Blender Foundation\Blender\5.3\scripts\addons\splat_sam3_seg`,
+so edits here are live after an addon reload.
+
+## Use
+
+1. Select the splat. Open the viewport sidebar (N), then the **SAM3 Splat** tab.
+2. **+** adds a segment. Pick **Points** or **Text**.
+   - Points: **Click Points**, then LMB adds a positive point and Ctrl+LMB a negative one.
+     Backspace undoes the last point. RMB, Esc or Enter finishes. You can still navigate while
+     clicking. Each click snaps to the front-most splat under the cursor.
+   - Text: type a prompt. Comma-separate synonyms (`bucket, shovel`).
+3. **Segment Splat**. It runs in the background and shows progress in the panel and status bar.
+   Esc cancels.
+4. **Result**: a coloured overlay per segment. **Select Segment** sets the edit-mode selection.
+   **Extract Active / All** copies segments into new point cloud objects with all attributes.
+   **Extract Instances** makes one object per connected piece (e.g. every figure of a
+   `nutcracker` text segment).
+5. **Spatial Cleanup / Split Instances** (Result panel) post-process the vote. Change the settings
+   and press **Re-apply Cleanup**; this takes about 1 s and doesn't re-run SAM.
+
+The result is stored on the point cloud as `sam3_label` (INT, -1 = none), `sam3_conf` (FLOAT) and
+`sam3_instance` (INT, per segment, largest piece = 0). The raw vote is kept in the hidden
+attributes `.sam3_raw` (-2 = outside the crop) and `.sam3_seen`, with the run's segment names, modes
+and seed clicks in the object property `sam3_run`.
+
+Segments compete for splats. A clicked (Points) segment beats a Text segment wherever both pass
+the vote, so a broad `nutcracker` text segment and a clicked figure can run together. Between
+two segments of the same kind the higher vote wins.
+
+**Clicks define the object's region.** With 3 or more positive clicks, a Points segment gets a
+padded box around them (**Zoom to Clicks**, Settings > Views):
+- its SAM views render only the splats inside that box, so the object fills the image and
+  things in front of the box no longer hide it;
+- if the result presses against a face of the box, that face moves out and the segment runs
+  again (up to 3 times), so clicks bunched in one spot still work, at the cost of time;
+- the segment cannot hold splats outside the final box (**Bound by Clicks**).
+
+Spread the clicks over the whole object. Clicks on one part (only the head) select that part.
+
+**Locators.** **Add Locators + Boxes** makes, per segment or instance, an Empty at the
+opacity-weighted centre and a cube Empty fitted to the middle 98% of the splats, turned about Z
+to the footprint. They go in the `SAM3 Locators` collection. Extract parents each new object to
+its locator. A box Empty also works as the crop's **Box Object**.
+
+## How it works (`core.py`)
+
+1. **Crop:** Auto (percentile, drops floaters), a box object, or the edit-mode selection.
+2. **Render:** an orbit of orthographic views. Each splat is an isotropic Gaussian, sigma taken
+   from the geometric mean of its two largest scale axes. Splats are composited front to back in
+   depth slices with `bincount`, which takes about 4 s for each 1k view of ~1M splats. Each view
+   keeps a per-splat pixel map and a visibility flag: is the splat at or in front of the depth
+   where the pixel reaches 50% opacity, plus a tolerance?
+3. **SAM3:** text segments use `SAM3Grounding` in every view. Point segments project the clicked
+   splats into every view where they are visible and use `SAM3PointCollector` with
+   `SAM3Segmentation`. Other segments' clicks act as negative points.
+4. **Vote:** for each label, the fraction of the views where a splat is visible that also mask it.
+   A splat needs at least `Min Vote` of those views and at least `Min Views` views in total.
+5. **Propagate** (points only): for views where no click was visible, prompt again with points
+   already voted into the segment, then vote again.
+6. **Cleanup** (`cleanup.py`, sparse voxel grid, 1% of the crop size by default). Each splat is
+   *labelled*, *background* (seen in enough views, or seen at all and never masked) or *unknown*.
+   - Fill: unknown splats take a label when most of their 3×3×3 voxel neighbourhood has it. Two
+     steps by default, which fills hidden interiors without spreading over unseen walls.
+   - Smooth: a judged splat flips when 70% of its neighbourhood is another class.
+   - Islands: point segments keep only the connected pieces holding their clicks; text segments
+     drop pieces under 5% of their largest.
+   - Contested: a splat that two clicked segments both claim (votes within 0.3) goes to the one
+     whose clicks are nearer, measured through labelled voxels.
+   - Instances: connected pieces on a finer grid (0.5%); fragments join the nearest piece.
+
+   On the nutcracker shelf this takes about 1 s for 950k splats. The clicked figure lost its
+   specks and gained 6k filled splats. "nutcracker" split into 17 figures; a few figures that
+   touch stay merged.
+
+**Orbit Arc** < 360 spreads the views around the viewport's current direction. Use it for
+captures shot from one side, because views from behind are mostly haze.
+
+`core.py`, `comfy.py` and `pngio.py` don't import bpy, so they can be scripted outside Blender.
+The renders and masks of each run go in the work dir (default: Blender temp `splat_sam3/<object>/<time>`).

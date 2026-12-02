@@ -1,0 +1,195 @@
+import bpy
+
+from .ops import STATUS
+
+
+class SPLATSAM_UL_segments(bpy.types.UIList):
+    def draw_item(self, context, layout, data, item, icon, active_data, active_prop, index=0):
+        row = layout.row(align=True)
+        row.prop(item, "color", text="")
+        row.prop(item, "name", text="", emboss=False)
+        if item.mode == "POINTS":
+            npos = sum(p.positive for p in item.points)
+            row.label(text=f"+{npos} -{len(item.points) - npos}")
+        else:
+            row.label(text="text", icon="FONT_DATA")
+
+
+class _Base:
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "SAM3 Splat"
+
+
+class SPLATSAM_PT_main(_Base, bpy.types.Panel):
+    bl_label = "SAM3 Splat Segmentation"
+
+    def draw(self, context):
+        lay = self.layout
+        st = context.scene.splat_sam3
+        obj = context.active_object
+        row = lay.row(align=True)
+        row.prop(st, "server", text="")
+        row.operator("splat_sam3.check_server", text="", icon="URL")
+        if obj is None or obj.type != "POINTCLOUD":
+            lay.label(text="Select a splat (point cloud) object", icon="INFO")
+            return
+        d = obj.splat_sam3
+        lay.label(text=f"{obj.name}: {len(obj.data.points):,} splats", icon="OUTLINER_OB_POINTCLOUD")
+
+        row = lay.row()
+        row.template_list("SPLATSAM_UL_segments", "", d, "segments", d, "index", rows=3)
+        col = row.column(align=True)
+        col.operator("splat_sam3.segment_add", text="", icon="ADD")
+        col.operator("splat_sam3.segment_remove", text="", icon="REMOVE")
+
+        if 0 <= d.index < len(d.segments):
+            s = d.segments[d.index]
+            box = lay.box()
+            box.row().prop(s, "mode", expand=True)
+            if s.mode == "TEXT":
+                box.prop(s, "text", text="")
+            else:
+                row = box.row(align=True)
+                row.operator("splat_sam3.pick", icon="RESTRICT_SELECT_OFF")
+                row.operator("splat_sam3.points_clear", text="", icon="TRASH")
+                box.label(text="LMB +   Ctrl+LMB -   Backspace undo", icon="MOUSE_LMB")
+
+        lay.separator()
+        if STATUS["running"]:
+            lay.progress(factor=STATUS["frac"], text=STATUS["msg"][:60])
+            lay.label(text="Esc in the viewport to cancel", icon="CANCEL")
+        else:
+            lay.operator("splat_sam3.run", icon="PLAY")
+        if STATUS.get("last"):
+            for line in _wrap(STATUS["last"], 46):
+                lay.label(text=line)
+
+
+class SPLATSAM_PT_result(_Base, bpy.types.Panel):
+    bl_label = "Result"
+    bl_parent_id = "SPLATSAM_PT_main"
+
+    @classmethod
+    def poll(cls, context):
+        o = context.active_object
+        return o is not None and o.type == "POINTCLOUD"
+
+    def draw(self, context):
+        lay = self.layout
+        st = context.scene.splat_sam3
+        row = lay.row(align=True)
+        row.prop(st, "show_prompts", toggle=True)
+        row.prop(st, "show_result", toggle=True)
+        row = lay.row(align=True)
+        row.prop(st, "overlay_size")
+        row.prop(st, "overlay_max", text="Max")
+        attrs = context.active_object.data.attributes
+        has = attrs.get("sam3_label") is not None
+        box = lay.box()
+        box.use_property_split = True
+        box.use_property_decorate = False
+        box.prop(st, "cleanup")
+        sub = box.column(align=True)
+        sub.active = st.cleanup
+        sub.prop(st, "voxel_frac")
+        sub.prop(st, "fill_iters")
+        sub.prop(st, "smooth")
+        sub.prop(st, "min_island")
+        sub.prop(st, "click_bound")
+        row = sub.row()
+        row.active = st.click_bound
+        row.prop(st, "bound_pad")
+        box.prop(st, "instances")
+        sub = box.column(align=True)
+        sub.active = st.instances
+        sub.prop(st, "instance_voxel")
+        row = box.row()
+        row.enabled = attrs.get(".sam3_raw") is not None
+        row.operator("splat_sam3.cleanup", icon="FILE_REFRESH")
+        col = lay.column(align=True)
+        col.enabled = has
+        col.operator("splat_sam3.select", icon="RESTRICT_SELECT_OFF")
+        row = col.row(align=True)
+        op = row.operator("splat_sam3.extract", text="Extract Active", icon="DUPLICATE")
+        op.which = "ACTIVE"
+        op = row.operator("splat_sam3.extract", text="Extract All")
+        op.which = "ALL"
+        if attrs.get("sam3_instance") is not None:
+            row = col.row(align=True)
+            op = row.operator("splat_sam3.extract", text="Extract Instances", icon="OUTLINER_OB_POINTCLOUD")
+            op.which = "ACTIVE"
+            op.per_instance = True
+            op = row.operator("splat_sam3.extract", text="All Instances")
+            op.which = "ALL"
+            op.per_instance = True
+        col.operator("splat_sam3.locators", icon="EMPTY_AXIS")
+        row = col.row(align=True)
+        row.operator("splat_sam3.clear_result", icon="X")
+        row.operator("splat_sam3.open_workdir", icon="FILE_FOLDER")
+
+
+class SPLATSAM_PT_settings(_Base, bpy.types.Panel):
+    bl_label = "Settings"
+    bl_parent_id = "SPLATSAM_PT_main"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        lay = self.layout
+        lay.use_property_split = True
+        lay.use_property_decorate = False
+        st = context.scene.splat_sam3
+        col = lay.column(heading="Crop")
+        col.prop(st, "crop_mode")
+        if st.crop_mode == "AUTO":
+            col.prop(st, "crop_percentile")
+        elif st.crop_mode == "BOX":
+            col.prop(st, "box_object")
+        col.prop(st, "alpha_min")
+        col = lay.column(heading="Views")
+        col.prop(st, "n_azimuth")
+        col.prop(st, "arc")
+        row = col.row(align=True)
+        row.prop(st, "elev_low")
+        row.prop(st, "elev_high")
+        col.prop(st, "top_view")
+        col.prop(st, "resolution")
+        col.prop(st, "splat_px")
+        col.prop(st, "render_alpha")
+        col.prop(st, "depth_tol")
+        col.prop(st, "zoom")
+        row = col.row()
+        row.active = st.zoom
+        row.prop(st, "zoom_pad")
+        col = lay.column(heading="SAM3")
+        col.prop(st, "confidence")
+        col.prop(st, "min_frac")
+        col.prop(st, "min_views")
+        col.prop(st, "propagate")
+        col.prop(st, "others_negative")
+        col.prop(st, "model_path")
+        col.prop(st, "workdir")
+
+
+def _wrap(text, n):
+    out, cur = [], ""
+    for w in text.split():
+        if len(cur) + len(w) + 1 > n and cur:
+            out.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    return out + ([cur] if cur else [])
+
+
+classes = (SPLATSAM_UL_segments, SPLATSAM_PT_main, SPLATSAM_PT_result, SPLATSAM_PT_settings)
+
+
+def register():
+    for c in classes:
+        bpy.utils.register_class(c)
+
+
+def unregister():
+    for c in reversed(classes):
+        bpy.utils.unregister_class(c)
