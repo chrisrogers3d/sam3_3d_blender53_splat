@@ -95,8 +95,104 @@ class Grid:
         return out
 
 
+def object_extent(pos, coarse=0.02, min_piece=0.1):
+    """Typical size of one object of a segment: the largest dimension (1st..99th percentile) of
+    its connected pieces, median weighted by splat count. One piece -> the segment's own size;
+    a text segment holding many separate objects -> the size of a typical one."""
+    if len(pos) < 50:
+        return float(max((pos.max(0) - pos.min(0)).max(), 1e-6)) if len(pos) else 1e-6
+    ext = float(max((np.percentile(pos, 99, 0) - np.percentile(pos, 1, 0)).max(), 1e-6))
+    g = Grid(pos, max(ext * coarse, density_voxel(pos, 2.0)))
+    comp = g.components(np.ones(g.n_vox, bool))[g.inv]
+    size = np.bincount(comp)
+    big = np.nonzero(size >= max(50, min_piece * size.max()))[0]
+    if len(big) <= 1:
+        return ext
+    exts = []
+    for c in big:
+        q = pos[comp == c]
+        exts.append(float((np.percentile(q, 99, 0) - np.percentile(q, 1, 0)).max()))
+    exts, w = np.array(exts), size[big].astype(np.float64)
+    o = np.argsort(exts)
+    cw = np.cumsum(w[o])
+    return float(max(exts[o][np.searchsorted(cw, 0.5 * cw[-1])], 1e-6))
+
+
+def _per_voxel(pos, voxel):
+    """Mean splats per occupied voxel."""
+    q = np.floor((pos - pos.min(0)) / voxel).astype(np.int64)
+    d = q.max(0) + 1
+    return len(pos) / len(np.unique((q[:, 0] * d[1] + q[:, 1]) * d[2] + q[:, 2]))
+
+
+def density_voxel(pos, target, iters=6):
+    """Voxel size at which occupied voxels hold about `target` splats on average: a measure of
+    the splat spacing that needs no reference to the scene or crop size."""
+    if len(pos) < 4:
+        return 1e-6
+    v = float(max((np.percentile(pos, 99, 0) - np.percentile(pos, 1, 0)).max(), 1e-6)) * 0.01
+    for _ in range(iters):
+        k = _per_voxel(pos, v)
+        if abs(k - target) < 0.1 * target:
+            break
+        v *= float(np.clip(np.sqrt(target / k), 0.4, 2.5))      # splats lie on surfaces: count ~ v^2
+    return v
+
+
+def segment_voxel(pos, frac, cap=60.0, floor=2.0):
+    """Cleanup voxel of one segment: frac x the size of its typical object, but no coarser than
+    the voxel holding `cap` splats (touching objects make the size estimate too big) and no
+    finer than the voxel holding `floor` splats (sparse captures)."""
+    return max(min(frac * object_extent(pos), density_voxel(pos, cap)), density_voxel(pos, floor))
+
+
 def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_share=0.5, smooth=0.7,
-            min_island=0.05, progress=None, alt=None):
+            min_island=0.05, progress=None, alt=None, seg_frac=None):
+    """Spatial cleanup, see _cleanup. With seg_frac set, every segment is cleaned on its own grid
+    whose voxel comes from that segment's own size and splat spacing (segment_voxel), so the
+    result does not depend on how much of the scene the crop covers. `voxel` is then unused.
+    stats["voxel"] lists the voxel size used per segment."""
+    if seg_frac is None:
+        out = _cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters, fill_share, smooth,
+                       min_island, progress, alt)
+        out[2]["voxel"] = [float(voxel)] * len(segments)
+        return out
+    n_lab = len(segments)
+    lab = lab.astype(np.int16).copy()
+    inst = np.full(len(lab), -1, np.int32)
+    stats = {"before": _counts(lab, n_lab), "filled": 0, "flipped": 0, "bounded": 0, "moved": 0,
+             "dropped": 0, "pieces": {}, "voxels": 0, "voxel": []}
+    for li, sg in enumerate(segments):
+        pts = np.nonzero(lab == li)[0]
+        if sg.get("box") is not None and len(pts):
+            pts = pts[np.all((pos[pts] >= sg["box"][0]) & (pos[pts] <= sg["box"][1]), axis=1)]
+        if not len(pts):
+            stats["pieces"][li] = 0
+            stats["voxel"].append(0.0)
+            continue
+        vx = segment_voxel(pos[pts], seg_frac)
+        stats["voxel"].append(float(vx))
+        pad = (fill_iters + 2) * vx
+        sel = np.nonzero(np.all((pos >= pos[pts].min(0) - pad) & (pos <= pos[pts].max(0) + pad), axis=1))[0]
+        remap = np.full(len(lab), -1, np.int64)
+        remap[sel] = np.arange(len(sel))
+        sub = [dict(s, pos_idx=[int(remap[i]) for i in s.get("pos_idx", []) if 0 <= i < len(lab) and remap[i] >= 0])
+               for s in segments]
+        l2, i2, st = _cleanup(pos[sel], lab[sel], conf[sel], seen[sel], need, sub, vx, fill_iters,
+                              fill_share, smooth, min_island, progress,
+                              None if alt is None else alt[sel], focus=li)
+        lab[sel] = l2
+        inst[sel] = np.where(l2 == li, i2, inst[sel])
+        for k in ("filled", "flipped", "bounded", "moved", "dropped", "voxels"):
+            stats[k] += st[k]
+        stats["pieces"][li] = st["pieces"].get(li, 0)
+    inst[lab < 0] = -1
+    stats["after"] = _counts(lab, n_lab)
+    return lab, inst, stats
+
+
+def _cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_share=0.5, smooth=0.7,
+             min_island=0.05, progress=None, alt=None, focus=None):
     """pos (n,3), lab (n,) int (-1 none), conf (n,) best vote fraction, seen (n,) views each
     splat was visible in (max over labels), need: views needed to call a splat background.
     A splat that was seen but never masked also counts as background.
@@ -108,6 +204,8 @@ def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_shar
               clicked segments go to the one whose clicks are nearer through labelled voxels.
     smooth: neighbourhood share another class needs before a judged splat flips (0 = off).
     min_island: text segments drop pieces smaller than this fraction of their largest piece.
+    focus: only make changes that involve this label (splats joining or leaving it); the other
+           labels are context. Used when each segment is cleaned on its own grid.
     Returns (lab, inst, stats)."""
     def tick(msg):
         if progress:
@@ -120,7 +218,7 @@ def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_shar
     g = Grid(pos, voxel)
     inv = g.inv
     outside = {li: ~np.all((pos >= s["box"][0]) & (pos <= s["box"][1]), axis=1)
-               for li, s in enumerate(segments) if s.get("box") is not None}
+               for li, s in enumerate(segments) if s.get("box") is not None and focus in (None, li)}
     bounded = 0
     for li, out in outside.items():
         m = (lab == li) & out
@@ -158,6 +256,8 @@ def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_shar
         u = np.nonzero(unknown)[0]
         bv = best[inv[u]]
         ok = (tot[inv[u]] >= 3) & (share[inv[u]] >= fill_share) & (bv > 0)
+        if focus is not None:
+            ok &= bv == focus + 1
         if not ok.any():
             break
         lab[u[ok]] = bv[ok] - 1
@@ -177,6 +277,8 @@ def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_shar
         cur = lab[j] + 1
         bv = best[inv[j]]
         ok = (bv != cur) & (share[inv[j]] >= smooth) & (tot[inv[j]] >= 8)
+        if focus is not None:
+            ok &= (bv == focus + 1) | (cur == focus + 1)
         lab[j[ok]] = bv[ok] - 1
         flipped = int(ok.sum())
         bounded += enforce()
@@ -197,7 +299,7 @@ def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_shar
         con = np.nonzero((alt >= 0) & (lab >= 0) & (alt != lab))[0]
         for a in dist:
             for b in dist:
-                if a == b:
+                if a == b or (focus is not None and focus not in (a, b)):
                     continue
                 m = con[(lab[con] == a) & (alt[con] == b)]
                 if b in outside:
@@ -212,6 +314,8 @@ def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_shar
     dropped = 0
     pieces = {}
     for li, s in enumerate(segments):
+        if focus is not None and li != focus:
+            continue
         tick(f"Cleanup: islands {s.get('name', li)}")
         pts = np.nonzero(lab == li)[0]
         if not len(pts):
@@ -248,10 +352,12 @@ def cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_shar
     return lab.astype(np.int16), inst.astype(np.int32), stats
 
 
-def split_instances(pos, lab, n_labels, voxel, min_piece=0.02, progress=None):
+def split_instances(pos, lab, n_labels, voxel, min_piece=0.02, progress=None, density=None):
     """Instance id per splat: connected pieces of each label on a (finer) voxel grid, largest
     first. Pieces smaller than min_piece x the label's largest piece join the instance with
-    the nearest centroid. Returns (inst int32, pieces per label)."""
+    the nearest centroid. With density set, each label's voxel is the size holding that many
+    splats on average (density_voxel), i.e. a multiple of its own splat spacing, and `voxel` is
+    unused. Returns (inst int32, pieces per label)."""
     inst = np.full(len(lab), -1, np.int32)
     pieces = []
     for li in range(n_labels):
@@ -261,7 +367,8 @@ def split_instances(pos, lab, n_labels, voxel, min_piece=0.02, progress=None):
             continue
         if progress:
             progress(f"Instances: label {li}")
-        g = Grid(pos[pts], voxel)
+        vx = voxel if density is None else density_voxel(pos[pts], density)
+        g = Grid(pos[pts], vx)
         comp = g.components(np.ones(g.n_vox, bool))[g.inv]
         size = np.bincount(comp)
         order = np.argsort(-size)

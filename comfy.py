@@ -1,9 +1,13 @@
 """Minimal ComfyUI HTTP client for SAM3 text and point segmentation (stdlib + numpy + PIL).
 
-Needs custom nodes: ComfyUI-SAM3 (LoadSAM3Model, SAM3Grounding, SAM3PointCollector,
-SAM3Segmentation) and comfyui-blender-sam3-bridge (BlenderSAM3SaveMask).
+Two backends:
+- NATIVE: ComfyUI's built-in SAM3 nodes (SAM3_Detect), no custom nodes. The model is a checkpoint
+  in models/checkpoints, e.g. sam3.1_multiplex_fp16.safetensors from Comfy-Org/sam3.1.
+- CUSTOM: ComfyUI-SAM3 (LoadSAM3Model, SAM3Grounding, SAM3PointCollector, SAM3Segmentation) and
+  comfyui-blender-sam3-bridge (BlenderSAM3SaveMask), with models/sam3/sam3.pt.
 """
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -14,8 +18,12 @@ import numpy as np
 
 from . import pngio
 
-REQUIRED_NODES = ("LoadSAM3Model", "SAM3Grounding", "SAM3PointCollector",
-                  "SAM3Segmentation", "BlenderSAM3SaveMask")
+REQUIRED_NODES = {
+    "NATIVE": ("SAM3_Detect", "CheckpointLoaderSimple", "CLIPTextEncode", "PrimitiveString",
+               "MaskToImage", "PreviewImage"),
+    "CUSTOM": ("LoadSAM3Model", "SAM3Grounding", "SAM3PointCollector",
+               "SAM3Segmentation", "BlenderSAM3SaveMask"),
+}
 
 
 class ComfyError(RuntimeError):
@@ -23,8 +31,11 @@ class ComfyError(RuntimeError):
 
 
 class Client:
-    def __init__(self, url, timeout=600.0, cancel=None):
+    def __init__(self, url, timeout=600.0, cancel=None, backend="NATIVE", refine=2, max_det=100):
         self.url = url.rstrip("/")
+        self.backend = backend
+        self.refine = int(refine)       # NATIVE: SAM decoder refinement passes
+        self.max_det = int(max_det)     # NATIVE: objects kept per text prompt
         self.cid = str(uuid.uuid4())
         self.timeout = timeout
         self.cancel = cancel
@@ -41,11 +52,20 @@ class Client:
         except urllib.error.URLError as e:
             raise ComfyError(f"ComfyUI not reachable at {self.url} ({e.reason})") from e
 
+    def checkpoints(self):
+        """Checkpoint names ComfyUI can load (NATIVE backend)."""
+        info = json.loads(self._req("/object_info/CheckpointLoaderSimple", timeout=10))
+        try:
+            opt = info["CheckpointLoaderSimple"]["input"]["required"]["ckpt_name"]
+            return list(opt[0] if isinstance(opt[0], list) else opt[1].get("options", []))
+        except (KeyError, IndexError, AttributeError):
+            return []
+
     def check(self):
         """Returns list of missing node types (empty = ready)."""
         json.loads(self._req("/system_stats", timeout=5))
         missing = []
-        for n in REQUIRED_NODES:
+        for n in REQUIRED_NODES[self.backend]:
             info = json.loads(self._req(f"/object_info/{n}", timeout=10))
             if n not in info:
                 missing.append(n)
@@ -95,7 +115,30 @@ class Client:
         return m
 
     # -------------------------------------------------------------- sam3
+    def _native(self, image, model, extra, detect):
+        """SAM3_Detect on one image; the mask comes back through MaskToImage + PreviewImage."""
+        wf = {
+            "1": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": model}},
+            "2": {"class_type": "LoadImage", "inputs": {"image": image}},
+            "3": {"class_type": "SAM3_Detect", "inputs": dict(
+                {"model": ["1", 0], "image": ["2", 0], "threshold": 0.5,
+                 "refine_iterations": self.refine, "individual_masks": False}, **detect)},
+            "4": {"class_type": "MaskToImage", "inputs": {"mask": ["3", 0]}},
+            "5": {"class_type": "PreviewImage", "inputs": {"images": ["4", 0]}},
+        }
+        wf.update(extra)
+        return wf
+
     def text_mask(self, image, prompt, confidence, model_path, size):
+        if self.backend == "NATIVE":
+            # the native text encoder keeps 1 detection per prompt unless it ends in ":N"
+            text = prompt.replace(",", " ").strip()
+            if not re.search(r":\s*[\d.]+\s*$", text):
+                text = f"{text}:{self.max_det}"
+            wf = self._native(image, model_path,
+                              {"10": {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["1", 1]}}},
+                              {"conditioning": ["10", 0], "threshold": float(confidence)})
+            return self._masks(self.run(wf), "5", size)
         wf = {
             "1": {"class_type": "LoadSAM3Model", "inputs": {"model_path": model_path}},
             "2": {"class_type": "LoadImage", "inputs": {"image": image}},
@@ -110,6 +153,14 @@ class Client:
 
     def point_mask(self, image, pos_xy, neg_xy, model_path, size):
         """pos_xy / neg_xy: pixel coordinates [[x, y], ...]."""
+        if self.backend == "NATIVE":
+            extra, detect = {}, {}
+            for nid, key, pts in (("10", "positive_coords", pos_xy), ("11", "negative_coords", neg_xy)):
+                if len(pts):
+                    extra[nid] = {"class_type": "PrimitiveString", "inputs": {
+                        "value": json.dumps([{"x": float(x), "y": float(y)} for x, y in pts])}}
+                    detect[key] = [nid, 0]
+            return self._masks(self.run(self._native(image, model_path, extra, detect)), "5", size)
         wf = {
             "1": {"class_type": "LoadSAM3Model", "inputs": {"model_path": model_path}},
             "2": {"class_type": "LoadImage", "inputs": {"image": image}},

@@ -92,7 +92,9 @@ class SPLATSAM_PT_result(_Base, bpy.types.Panel):
         box.prop(st, "cleanup")
         sub = box.column(align=True)
         sub.active = st.cleanup
-        sub.prop(st, "voxel_frac")
+        sub.prop(st, "voxel_ref")
+        seg_ref = st.voxel_ref == "SEGMENT"
+        sub.prop(st, "seg_voxel" if seg_ref else "voxel_frac")
         sub.prop(st, "fill_iters")
         sub.prop(st, "smooth")
         sub.prop(st, "min_island")
@@ -103,7 +105,7 @@ class SPLATSAM_PT_result(_Base, bpy.types.Panel):
         box.prop(st, "instances")
         sub = box.column(align=True)
         sub.active = st.instances
-        sub.prop(st, "instance_voxel")
+        sub.prop(st, "inst_density" if seg_ref else "instance_voxel")
         row = box.row()
         row.enabled = attrs.get(".sam3_raw") is not None
         row.operator("splat_sam3.cleanup", icon="FILE_REFRESH")
@@ -161,13 +163,22 @@ class SPLATSAM_PT_settings(_Base, bpy.types.Panel):
         row = col.row()
         row.active = st.zoom
         row.prop(st, "zoom_pad")
+        row = col.row(align=True)
+        row.active = st.zoom
+        row.prop(st, "grow_rounds")
+        row.prop(st, "grow_touch")
         col = lay.column(heading="SAM3")
         col.prop(st, "confidence")
         col.prop(st, "min_frac")
         col.prop(st, "min_views")
         col.prop(st, "propagate")
         col.prop(st, "others_negative")
-        col.prop(st, "model_path")
+        col.prop(st, "backend")
+        if st.backend == "NATIVE":
+            col.prop(st, "native_model")
+            col.prop(st, "native_refine")
+        else:
+            col.prop(st, "model_path")
         col.prop(st, "workdir")
 
 

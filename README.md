@@ -9,11 +9,16 @@ SAM3 runs in ComfyUI.
 - Blender 5.3 (the splat must be a point cloud object with `radiance:base` and `scale` attributes).
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) running and reachable from Blender
   (default `http://127.0.0.1:8188`; change it under Settings in the panel).
-- These ComfyUI custom nodes, cloned into `ComfyUI/custom_nodes`:
-  - [ComfyUI-SAM3](https://github.com/PozzettiAndrea/ComfyUI-SAM3)
-  - [sam3_3d_blender](https://github.com/chrisrogers3d/sam3_3d_blender), which provides the
-    `BlenderSAM3SaveMask` node
-- The SAM3 checkpoint at `ComfyUI/models/sam3/sam3.pt` (the path is a setting).
+- The SAM3.1 checkpoint `sam3.1_multiplex_fp16.safetensors` (1.75 GB) from
+  [Comfy-Org/sam3.1](https://huggingface.co/Comfy-Org/sam3.1) in `ComfyUI/models/checkpoints`.
+
+That is all: the addon uses ComfyUI's built-in SAM3 nodes (`SAM3_Detect`), so no custom nodes
+are needed. ComfyUI 0.37 has them; older versions may not.
+
+**Older setup.** Settings > **SAM3 Nodes** > *ComfyUI-SAM3* switches back to the custom nodes
+[ComfyUI-SAM3](https://github.com/PozzettiAndrea/ComfyUI-SAM3) and
+[sam3_3d_blender](https://github.com/chrisrogers3d/sam3_3d_blender) (for `BlenderSAM3SaveMask`),
+with the SAM3 checkpoint at `ComfyUI/models/sam3/sam3.pt`.
 
 The addon itself needs no extra Python packages.
 
@@ -85,14 +90,18 @@ its locator. A box Empty also works as the crop's **Box Object**.
    depth slices with `bincount`, which takes about 4 s for each 1k view of ~1M splats. Each view
    keeps a per-splat pixel map and a visibility flag: is the splat at or in front of the depth
    where the pixel reaches 50% opacity, plus a tolerance?
-3. **SAM3:** text segments use `SAM3Grounding` in every view. Point segments project the clicked
-   splats into every view where they are visible and use `SAM3PointCollector` with
-   `SAM3Segmentation`. Other segments' clicks act as negative points.
+3. **SAM3:** every view goes through `SAM3_Detect`. Text segments pass the prompt as conditioning
+   (up to 100 objects per prompt; write `chair:5` to set the limit yourself). Point segments
+   project the clicked splats into every view where they are visible and pass them as point
+   prompts. Other segments' clicks act as negative points.
 4. **Vote:** for each label, the fraction of the views where a splat is visible that also mask it.
    A splat needs at least `Min Vote` of those views and at least `Min Views` views in total.
 5. **Propagate** (points only): for views where no click was visible, prompt again with points
    already voted into the segment, then vote again.
-6. **Cleanup** (`cleanup.py`, sparse voxel grid, 1% of the crop size by default). Each splat is
+6. **Cleanup** (`cleanup.py`, sparse voxel grid). Each segment is cleaned on its own grid: the
+   voxel is 2.5% of the size of the segment's typical object, kept between the sizes that hold 2
+   and 60 splats per voxel. So the result doesn't depend on how much of the scene the crop
+   covers. (**Voxel Size From** > *Crop* gives the older single grid at 1% of the crop.) Each splat is
    *labelled*, *background* (seen in enough views, or seen at all and never masked) or *unknown*.
    - Fill: unknown splats take a label when most of their 3×3×3 voxel neighbourhood has it. Two
      steps by default, which fills hidden interiors without spreading over unseen walls.
@@ -101,10 +110,11 @@ its locator. A box Empty also works as the crop's **Box Object**.
      drop pieces under 5% of their largest.
    - Contested: a splat that two clicked segments both claim (votes within 0.3) goes to the one
      whose clicks are nearer, measured through labelled voxels.
-   - Instances: connected pieces on a finer grid (0.5%); fragments join the nearest piece.
+   - Instances: connected pieces on a finer grid whose voxels hold about 4 splats on average,
+     so it follows the segment's own splat spacing; fragments join the nearest piece.
 
-   On the nutcracker shelf this takes about 1 s for 950k splats. The clicked figure lost its
-   specks and gained 6k filled splats. "nutcracker" split into 17 figures; a few figures that
+   On the nutcracker shelf this takes about 3 s for 950k splats. The clicked figure lost its
+   specks and gained 4k filled splats. "nutcracker" split into 20 figures; a few figures that
    touch stay merged.
 
 **Orbit Arc** < 360 spreads the views around the viewport's current direction. Use it for

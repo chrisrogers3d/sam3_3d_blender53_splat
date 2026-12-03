@@ -183,12 +183,15 @@ class SPLATSAM_OT_check_server(bpy.types.Operator):
     def execute(self, context):
         st = context.scene.splat_sam3
         try:
-            missing = comfy.Client(st.server).check()
+            client = comfy.Client(st.server, backend=st.backend)
+            missing = client.check()
+            if not missing and st.backend == "NATIVE" and st.native_model not in client.checkpoints():
+                missing = [f"checkpoint {st.native_model} (put it in ComfyUI/models/checkpoints)"]
         except comfy.ComfyError as e:
             STATUS["last"] = str(e)
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        STATUS["last"] = ("ComfyUI ready" if not missing else "Missing nodes: " + ", ".join(missing))
+        STATUS["last"] = ("ComfyUI ready" if not missing else "Missing: " + ", ".join(missing))
         self.report({"INFO"} if not missing else {"WARNING"}, STATUS["last"])
         return {"FINISHED"}
 
@@ -292,7 +295,8 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
             "render_alpha": st.render_alpha,
             "confidence": st.confidence, "min_frac": st.min_frac, "min_views": st.min_views,
             "propagate": st.propagate,
-            "others_negative": st.others_negative, "model_path": st.model_path, "run_id": run_id,
+            "others_negative": st.others_negative, "model_path": st.native_model if st.backend == "NATIVE" else st.model_path, "run_id": run_id,
+            "grow": st.grow_rounds, "grow_touch": st.grow_touch,
             "workdir": os.path.join(base, safe, run_id),
         }
         self._n, self._idx, self._obj = n, idx, obj.name
@@ -302,7 +306,8 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
         self._cancel = False
         self._result = self._error = None
         self._t0 = time.time()
-        client = comfy.Client(st.server, cancel=lambda: self._cancel)
+        client = comfy.Client(st.server, cancel=lambda: self._cancel, backend=st.backend,
+                              refine=st.native_refine)
 
         def progress(msg, frac):
             STATUS["msg"] = msg
@@ -378,6 +383,11 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
 
 # ------------------------------------------------------------------ results
 
+def _fmt_len(v):
+    """World length in a readable unit."""
+    return f"{v:.2f} m" if v >= 1 else f"{v * 100:.1f} cm" if v >= 0.01 else f"{v * 1000:.1f} mm"
+
+
 def apply_result(obj, st):
     """Raw vote (.sam3_raw / .sam3_seen) -> sam3_label (with cleanup) and sam3_instance."""
     pc = obj.data
@@ -412,15 +422,19 @@ def apply_result(obj, st):
         alt = splatio.read_attr(pc, ".sam3_alt")
         lab, _, stats = cleanup.cleanup(pos, lab, cf, seen[idx], run.get("need", 3), segs,
                                         st.voxel_frac * size, st.fill_iters, 0.5, st.smooth, st.min_island,
-                                        alt=None if alt is None else alt[idx])
+                                        alt=None if alt is None else alt[idx],
+                                        seg_frac=st.seg_voxel if st.voxel_ref == "SEGMENT" else None)
         msg.append(f"cleanup +{stats['filled']:,} filled, {stats['flipped']:,} flipped, "
                    f"{stats['dropped']:,} islands dropped, {stats['bounded']:,} outside click box, "
-                   f"{stats['moved']:,} contested moved")
+                   f"{stats['moved']:,} contested moved, voxel "
+                   + "/".join(_fmt_len(v) for v in dict.fromkeys(stats["voxel"]) if v > 0))
     full = np.full(len(raw), -1, np.int32)
     full[idx] = lab
     splatio.write_attr(pc, "sam3_label", "INT", full)
     if st.instances and len(idx):
-        inst, pieces = cleanup.split_instances(pos, lab, n_lab, st.instance_voxel * size)
+        inst, pieces = cleanup.split_instances(
+            pos, lab, n_lab, st.instance_voxel * size,
+            density=st.inst_density if st.voxel_ref == "SEGMENT" else None)
         fi = np.full(len(raw), -1, np.int32)
         fi[idx] = inst
         splatio.write_attr(pc, "sam3_instance", "INT", fi)

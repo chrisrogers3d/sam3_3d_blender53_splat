@@ -43,6 +43,13 @@ class SPLATSAM_ObjectData(bpy.types.PropertyGroup):
 
 class SPLATSAM_Settings(bpy.types.PropertyGroup):
     server: StringProperty(name="ComfyUI", default="http://127.0.0.1:8188")
+    backend: EnumProperty(name="SAM3 Nodes", default="NATIVE", items=[
+        ("NATIVE", "Native", "ComfyUI's built-in SAM3 nodes (SAM3_Detect). No custom nodes needed"),
+        ("CUSTOM", "ComfyUI-SAM3", "The ComfyUI-SAM3 custom nodes plus the Blender SAM3 bridge node")])
+    native_model: StringProperty(name="Checkpoint", default="sam3.1_multiplex_fp16.safetensors",
+                                 description="SAM3 checkpoint in ComfyUI/models/checkpoints")
+    native_refine: IntProperty(name="Refine", default=2, min=0, max=5,
+                               description="SAM decoder refinement passes of the native node")
     model_path: StringProperty(name="Model", default="models/sam3/sam3.pt")
 
     crop_mode: EnumProperty(name="Crop", items=[
@@ -83,6 +90,12 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     zoom: BoolProperty(name="Zoom to Clicks", default=True,
                        description="Point segments with 3+ clicks render only the splats inside a padded "
                                    "box around the clicks, so the object fills the SAM image")
+    grow_rounds: IntProperty(name="Re-runs", default=3, min=0, max=6,
+                             description="How many times a segment may re-run with a bigger zoom box when "
+                                         "its result presses against the box. 0 = never re-run")
+    grow_touch: FloatProperty(name="Edge Share", default=0.02, min=0.001, max=0.5, subtype="FACTOR",
+                              description="Re-run when more than this share of the segment's splats lie "
+                                          "at a face of the zoom box. Higher = fewer re-runs")
     zoom_pad: FloatProperty(name="Zoom Pad", default=0.35, min=0.05, max=3,
                             description="Padding of the zoom box, as a fraction of the clicks' largest extent. "
                                         "The box grows by itself when the result presses against it")
@@ -95,6 +108,17 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     cleanup: BoolProperty(name="Spatial Cleanup", default=True,
                           description="After the vote: fill hidden splats from their neighbours, smooth "
                                       "speckle and drop stray islands (re-apply without re-running SAM)")
+    voxel_ref: EnumProperty(name="Voxel Size From", default="SEGMENT", items=[
+        ("SEGMENT", "Segment", "Each segment gets its own voxel size, from the size of its object and "
+                               "its splat spacing. Independent of how much of the scene the crop covers"),
+        ("CROP", "Crop", "One voxel size for all segments, a fraction of the crop size")])
+    seg_voxel: FloatProperty(name="Voxel", default=0.025, min=0.002, max=0.2, precision=3,
+                             description="Cleanup voxel size, fraction of the segment's object size. "
+                                         "Kept between the sizes that hold 2 and 60 splats per voxel")
+    inst_density: FloatProperty(name="Instance Density", default=4.0, min=1.5, max=100,
+                                description="Instances are split on voxels holding this many splats on "
+                                            "average, so the size follows the splat spacing. Lower "
+                                            "separates touching objects but can break sparse parts")
     voxel_frac: FloatProperty(name="Voxel", default=0.01, min=0.001, max=0.1, precision=3,
                               description="Cleanup voxel size, fraction of the crop size")
     fill_iters: IntProperty(name="Fill Steps", default=2, min=0, max=10,
