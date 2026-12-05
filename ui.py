@@ -1,6 +1,6 @@
 import bpy
 
-from .ops import STATUS
+from .ops import STATUS, fmt_elapsed
 
 
 class SPLATSAM_UL_segments(bpy.types.UIList):
@@ -8,11 +8,12 @@ class SPLATSAM_UL_segments(bpy.types.UIList):
         row = layout.row(align=True)
         row.prop(item, "color", text="")
         row.prop(item, "name", text="", emboss=False)
+        npos = sum(p.positive for p in item.points)
+        clicks = f"+{npos} -{len(item.points) - npos}"
         if item.mode == "POINTS":
-            npos = sum(p.positive for p in item.points)
-            row.label(text=f"+{npos} -{len(item.points) - npos}")
+            row.label(text=clicks)
         else:
-            row.label(text="text", icon="FONT_DATA")
+            row.label(text=clicks if len(item.points) else "text", icon="FONT_DATA")
 
 
 class _Base:
@@ -28,6 +29,7 @@ class SPLATSAM_PT_main(_Base, bpy.types.Panel):
         lay = self.layout
         st = context.scene.splat_sam3
         obj = context.active_object
+        lay.label(text="ComfyUI Server")
         row = lay.row(align=True)
         row.prop(st, "server", text="")
         row.operator("splat_sam3.check_server", text="", icon="URL")
@@ -49,21 +51,30 @@ class SPLATSAM_PT_main(_Base, bpy.types.Panel):
             box.row().prop(s, "mode", expand=True)
             if s.mode == "TEXT":
                 box.prop(s, "text", text="")
+            row = box.row(align=True)
+            row.operator("splat_sam3.pick", icon="RESTRICT_SELECT_OFF",
+                         text="Click Points" if s.mode == "POINTS" else "Helper Clicks")
+            row.operator("splat_sam3.points_clear", text="", icon="TRASH")
+            if s.mode == "TEXT":
+                box.label(text="LMB adds a part   Ctrl+LMB removes one", icon="MOUSE_LMB")
             else:
-                row = box.row(align=True)
-                row.operator("splat_sam3.pick", icon="RESTRICT_SELECT_OFF")
-                row.operator("splat_sam3.points_clear", text="", icon="TRASH")
                 box.label(text="LMB +   Ctrl+LMB -   Backspace undo", icon="MOUSE_LMB")
+            box.prop(s, "exclude", text="Not", icon="REMOVE")
 
         lay.separator()
         if STATUS["running"]:
-            lay.progress(factor=STATUS["frac"], text=STATUS["msg"][:60])
+            lay.progress(factor=STATUS["frac"],
+                         text=f"{STATUS['msg'][:50]}  {fmt_elapsed(STATUS['elapsed'])}")
             lay.label(text="Esc in the viewport to cancel", icon="CANCEL")
         else:
             lay.operator("splat_sam3.run", icon="PLAY")
-        if STATUS.get("last"):
-            for line in _wrap(STATUS["last"], 46):
-                lay.label(text=line)
+        last = STATUS.get("last")
+        if last:
+            head, body = lay.panel("splat_sam3_stats", default_closed=False)
+            head.label(text=last.split(":", 1)[0][:40], icon="INFO")
+            if body:
+                for line in _wrap(last, 46):
+                    body.label(text=line)
 
 
 class SPLATSAM_PT_result(_Base, bpy.types.Panel):
@@ -113,10 +124,19 @@ class SPLATSAM_PT_result(_Base, bpy.types.Panel):
         col.enabled = has
         col.operator("splat_sam3.select", icon="RESTRICT_SELECT_OFF")
         row = col.row(align=True)
-        op = row.operator("splat_sam3.extract", text="Extract Active", icon="DUPLICATE")
+        op = row.operator("splat_sam3.extract", text="Extract Active", icon="MOD_EXPLODE")
         op.which = "ACTIVE"
+        op.remove = True
         op = row.operator("splat_sam3.extract", text="Extract All")
         op.which = "ALL"
+        op.remove = True
+        row = col.row(align=True)
+        op = row.operator("splat_sam3.extract", text="Copy Active", icon="DUPLICATE")
+        op.which = "ACTIVE"
+        op.remove = False
+        op = row.operator("splat_sam3.extract", text="Copy All")
+        op.which = "ALL"
+        op.remove = False
         if attrs.get("sam3_instance") is not None:
             row = col.row(align=True)
             op = row.operator("splat_sam3.extract", text="Extract Instances", icon="OUTLINER_OB_POINTCLOUD")

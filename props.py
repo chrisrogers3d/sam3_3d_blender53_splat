@@ -1,3 +1,5 @@
+import re
+
 import bpy
 from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProperty,
                        FloatVectorProperty, IntProperty, PointerProperty, StringProperty)
@@ -24,13 +26,30 @@ class SPLATSAM_Point(bpy.types.PropertyGroup):
     positive: BoolProperty(name="Positive", default=True)
 
 
+def _text_to_name(self, context):
+    """Text segments are named after their prompt, unless the user renamed them by hand."""
+    new = self.text.strip()
+    if not new:
+        return
+    if self.name == self.auto_name or re.fullmatch(r"part\d*", self.name):
+        self.name = new
+        self.auto_name = new
+
+
 class SPLATSAM_Segment(bpy.types.PropertyGroup):
     name: StringProperty(name="Name", default="part")
+    auto_name: StringProperty(options={"HIDDEN"}, description="Last name taken from the text prompt")
     mode: EnumProperty(name="Prompt", items=[
         ("POINTS", "Points", "Click points on the splat; they are projected into every view where visible"),
-        ("TEXT", "Text", "SAM3 text grounding; comma-separate synonyms"),
+        ("TEXT", "Text", "SAM3 text grounding; comma-separate synonyms. Clicks are optional helpers: "
+                         "a positive click adds what it hits, a negative click removes it"),
     ], default="POINTS")
-    text: StringProperty(name="Text", default="", description="Text prompt(s), comma separated")
+    text: StringProperty(name="Text", default="", description="Text prompt(s), comma separated",
+                         update=_text_to_name)
+    exclude: StringProperty(name="Exclude", default="",
+                            description="Text prompt(s), comma separated, for things that must NOT be in this "
+                                        "segment (e.g. leaves). Their masks are cut out of this segment's "
+                                        "mask in every view")
     color: FloatVectorProperty(name="Color", subtype="COLOR", size=3, min=0, max=1,
                                default=(0.95, 0.75, 0.15), update=_overlay_dirty)
     points: CollectionProperty(type=SPLATSAM_Point)
@@ -42,7 +61,8 @@ class SPLATSAM_ObjectData(bpy.types.PropertyGroup):
 
 
 class SPLATSAM_Settings(bpy.types.PropertyGroup):
-    server: StringProperty(name="ComfyUI", default="http://127.0.0.1:8188")
+    server: StringProperty(name="ComfyUI Server", default="http://127.0.0.1:8188",
+                           description="URL of the ComfyUI server that runs SAM3")
     backend: EnumProperty(name="SAM3 Nodes", default="NATIVE", items=[
         ("NATIVE", "Native", "ComfyUI's built-in SAM3 nodes (SAM3_Detect). No custom nodes needed"),
         ("CUSTOM", "ComfyUI-SAM3", "The ComfyUI-SAM3 custom nodes plus the Blender SAM3 bridge node")])

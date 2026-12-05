@@ -10,7 +10,12 @@ from bpy.props import BoolProperty, EnumProperty
 from . import cleanup, comfy, core, draw, locators, splatio
 from .props import PALETTE
 
-STATUS = {"running": False, "msg": "", "frac": 0.0, "last": ""}
+STATUS = {"running": False, "msg": "", "frac": 0.0, "elapsed": 0.0, "last": ""}
+
+
+def fmt_elapsed(sec):
+    m, s = divmod(int(sec), 60)
+    return f"{m}:{s:02d}"
 
 
 def _pc(context):
@@ -259,8 +264,9 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
         segments, warn = [], []
         for s in segs:
             d = {"name": s.name, "mode": s.mode, "pos_idx": [], "neg_idx": [],
-                 "prompts": [t.strip() for t in s.text.split(",") if t.strip()]}
-            if s.mode == "POINTS":
+                 "prompts": [t.strip() for t in s.text.split(",") if t.strip()],
+                 "exclude": [t.strip() for t in s.exclude.split(",") if t.strip()]}
+            if True:
                 for pt in s.points:
                     w = mw[:3, :3] @ np.array(pt.co) + mw[:3, 3]
                     dd = ((p - w) ** 2).sum(1)
@@ -272,13 +278,17 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
                     if pt.positive:
                         d.setdefault("seed_co", []).append(list(pt.co))
                         d.setdefault("seed_w", []).append(w)
+            if s.mode == "POINTS":
                 if not d["pos_idx"]:
                     self.report({"ERROR"}, f"Segment '{s.name}' has no positive points inside the crop")
                     return {"CANCELLED"}
                 if st.zoom:
                     d["zoom"] = core.click_box(d.pop("seed_w"), st.zoom_pad, 0.02 * size)
                 d.pop("seed_w", None)
-            elif not d["prompts"]:
+            else:
+                d.pop("seed_w", None)
+                d.pop("seed_co", None)
+            if s.mode == "TEXT" and not d["prompts"]:
                 self.report({"ERROR"}, f"Segment '{s.name}' has no text prompt")
                 return {"CANCELLED"}
             segments.append(d)
@@ -313,6 +323,7 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
             STATUS["msg"] = msg
             if frac is not None:
                 STATUS["frac"] = frac
+                STATUS["elapsed"] = time.time() - self._t0
 
         def work():
             try:
@@ -324,7 +335,7 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
                 self._error = f"{type(e).__name__}: {e}"
 
         STATUS.update(running=True, msg=f"Starting ({len(idx):,} points, {len(cfg['views'])} views)",
-                      frac=0.0, workdir=cfg["workdir"])
+                      frac=0.0, elapsed=0.0, workdir=cfg["workdir"])
         self._thread = threading.Thread(target=work, daemon=True)
         self._thread.start()
         wm = context.window_manager
@@ -339,7 +350,9 @@ class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
         if event.type != "TIMER":
             return {"PASS_THROUGH"}
         if context.workspace:
-            context.workspace.status_text_set(f"SAM3 splat: {STATUS['msg']}  ({STATUS['frac'] * 100:.0f}%)  Esc to cancel")
+            context.workspace.status_text_set(
+                f"SAM3 splat: {STATUS['msg']}  ({STATUS['frac'] * 100:.0f}%, "
+                f"{fmt_elapsed(STATUS['elapsed'])})  Esc to cancel")
         _redraw_all(context)
         if self._thread.is_alive():
             return {"PASS_THROUGH"}
@@ -499,17 +512,25 @@ class SPLATSAM_OT_select(_PCOp, bpy.types.Operator):
 
 
 class SPLATSAM_OT_extract(_PCOp, bpy.types.Operator):
-    """Copy segment points into new point cloud objects"""
+    """Move or copy segment points into new point cloud objects"""
     bl_idname = "splat_sam3.extract"
     bl_label = "Extract"
     bl_options = {"REGISTER", "UNDO"}
 
     which: EnumProperty(items=[("ACTIVE", "Active", ""), ("ALL", "All", "")], default="ACTIVE")
-    remove: BoolProperty(name="Remove from Original", default=False)
+    remove: BoolProperty(name="Remove from Original", default=False, options={"SKIP_SAVE"},
+                         description="Separate: take the points out of the original object")
+
+    @classmethod
+    def description(cls, context, props):
+        what = "the active segment's" if props.which == "ACTIVE" else "every segment's"
+        if props.remove:
+            return f"Separate {what} points into new point cloud objects, removing them from the original"
+        return f"Copy {what} points into new point cloud objects, leaving the original untouched"
     locator: BoolProperty(name="Locator + Box", default=True,
                           description="Parent each new object to an Empty at its opacity-weighted centre, "
                                       "with a bounding box Empty")
-    per_instance: BoolProperty(name="Per Instance", default=False,
+    per_instance: BoolProperty(name="Per Instance", default=False, options={"SKIP_SAVE"},
                                description="One object per sam3_instance piece (small leftovers go to _rest)")
 
     def execute(self, context):

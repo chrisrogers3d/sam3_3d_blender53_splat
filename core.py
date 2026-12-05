@@ -266,6 +266,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
     Gaussian sigma (max axis), alpha (n,) opacity.
 
     segments: list of dict(name, mode 'TEXT'|'POINTS', prompts [str], pos_idx [int], neg_idx [int],
+              exclude [str] text prompts whose masks are cut out of this segment's mask in every view,
               zoom (lo, hi) optional world box: a POINTS segment with a zoom box gets its own
               views that render only the splats inside it, so the object fills the frame)
     cfg: dict with views, res, depth_tol, splat_px, confidence, min_frac, propagate,
@@ -331,6 +332,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
     for i in range(len(specs)):
         tick(f"Rendering view {i + 1}/{len(specs)}", 0.1 * i / len(specs))
         render(i)
+    excl_clear = lambda i: [excl.pop(k) for k in [k for k in excl if k[0] == i]]
 
     def uses(li, v):
         s = segments[li]
@@ -338,7 +340,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
             return v["only"] == li
         return v["only"] is None
 
-    masks = {}
+    masks, excl = {}, {}
     prog = {"k": 0, "total": 1}
 
     def run_job(vi, li, kind, payload, tag=""):
@@ -353,6 +355,27 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
         else:
             pp, nn = payload
             m = client.point_mask(names[vi], pp.tolist(), nn.tolist(), cfg["model_path"], (v["w"], v["h"]))
+        s = segments[li]
+        if kind == "TEXT" and s["mode"] == "TEXT":
+            # helper clicks on a text segment: positives add what they hit, every negative
+            # takes away the thing under it (one click each, so SAM picks the small part)
+            vis = v["vis"]
+            pp = [i for i in s["pos_idx"] if vis[i]]
+            if pp:
+                m |= client.point_mask(names[vi], pixel_of(v, np.array(pp, int)).tolist(), [],
+                                       cfg["model_path"], (v["w"], v["h"]))
+            for i in s["neg_idx"]:
+                if vis[i]:
+                    m &= ~client.point_mask(names[vi], pixel_of(v, np.array([i], int)).tolist(), [],
+                                            cfg["model_path"], (v["w"], v["h"]))
+        for pr in s.get("exclude", ()):
+            if not m.any():
+                break
+            key = (vi, pr)
+            if key not in excl:
+                excl[key] = client.text_mask(names[vi], pr, cfg["confidence"], cfg["model_path"], (v["w"], v["h"]))
+                _save_mask(wd, vi, "not_" + pr, excl[key])
+            m &= ~excl[key]
         masks[(vi, li)] = m
         _save_mask(wd, vi, segments[li]["name"], m)
 
@@ -391,7 +414,10 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
             if sg["mode"] != "POINTS" or sg.get("zoom") is None:
                 continue
             lo, hi = sg["zoom"]
-            pts = pos[res["lab"] == li]
+            lo0, hi0 = sg.setdefault("zoom0", (lo, hi))
+            # only splats the views agree on count as "the object": loose background that a
+            # few masks caught at the box edge must not push the box out
+            pts = pos[(res["lab"] == li) & (res["frac"][li] >= 0.6)]
             if len(pts) < 50:
                 continue
             ext = hi - lo
@@ -401,12 +427,18 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
             at_hi = (pts > hi - edge).mean(0) > thr
             if not (at_lo.any() or at_hi.any()):
                 continue
-            sg["zoom"] = (lo - 0.75 * ext * at_lo, hi + 0.75 * ext * at_hi)
+            # never beyond the first box plus its own size on each side
+            new = (np.maximum(lo - 0.75 * ext * at_lo, lo0 - (hi0 - lo0)),
+                   np.minimum(hi + 0.75 * ext * at_hi, hi0 + (hi0 - lo0)))
+            if np.allclose(new[0], lo) and np.allclose(new[1], hi):
+                continue
+            sg["zoom"] = new
             sub = np.nonzero(in_box(pos, sg["zoom"]))[0]
             mine = [i for i, sp in enumerate(specs) if sp[2] == li]
             for i in mine:
                 specs[i] = specs[i][:3] + (sub,)
                 masks.pop((i, li), None)
+                excl_clear(i)
                 tick(f"Zoom box of {sg['name']} was too tight: re-rendering", None)
                 render(i)
             grown.append(li)
