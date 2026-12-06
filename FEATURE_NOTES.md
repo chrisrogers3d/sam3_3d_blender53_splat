@@ -33,6 +33,73 @@ vehicle was parked is locally flat even on a sloped site.
   inpainted pixels. One view, so no multi-view consistency problem.
 - Cheaper fallback: clone nearby ground splats into the footprint.
 
+## Ground tools: cleaning up where an object was removed (plan, 2026-12-06)
+
+Next phase. Main test case: the bike in leaves. Second: the truck scene, which has many
+vehicles. After an object is extracted the ground under it has vague black splats and no
+real ground. Wanted: something like Photoshop's clone brush for splats, so the footprint
+gets plausible ground including the clutter (leaves, gravel) around it. Unreal is the
+final destination, so the smooth ground can become a height field, but the clutter near
+the object is painted in as splats.
+
+### Prior art (searched 2026-12-06; read from articles, repos not yet opened)
+
+Splat clone/heal brushes do exist, both very recent:
+- **Gaussian Splat Patch** (Tim Fennell, v0.1.12, GPL-3.0, free, Blender 5.3):
+  brushes Erase, Select, Clone, Heal, Spot Heal, Bridge, Restore. Clone copies splats and
+  rotates them to the target surface normal, keeps SH. Bridge fills an empty hole from
+  its rim. Own PLY export. https://github.com/timfennell/blender-splat-patch
+- **Splat Repair 0.1.0** (Nicolas Drum, Apache-2.0, standalone, Windows): Clone Stamp,
+  Move, floater clean-up; Fast Fill (fits the surrounding surface, copies nearby splats,
+  about 1 s) and Deep Fill (renders a view, LaMa inpaint, lifts back to splats, about
+  20 s on a 4090). Floors are named as an easy case; strong repeating relief is hard.
+  https://github.com/NicolasDrum/splat-repair
+- Research needs per-scene optimisation and the training images, which we do not have:
+  GScream, InFusion, AuraFusion360, Inpaint360GS, GPGS (AAAI 2026, code released),
+  DiGA3D. InstaInpaint is feed-forward but a trained reconstruction model.
+- Nothing found on Hugging Face (no Space or model for splat inpainting).
+
+Neither tool is ground-specific and neither knows what was removed. That is the gap:
+we have the removed object's segment, so the footprint, the junk under it and the
+ground around it can all be found automatically.
+
+Licence note: Splat Patch is GPL-3.0 and this addon is MIT, so use it side by side, do
+not copy its code. Splat Repair is Apache-2.0.
+
+### Phase 0: try the existing brushes first (no code)
+
+On the bike scene after extraction: Splat Patch Bridge / Spot Heal / Clone on the
+footprint, and Splat Repair Fast Fill and Deep Fill on an exported PLY. Record time,
+clicks and a top view and a low-angle view of each. This decides how much to build.
+
+### Phase 1: what we add (automatic, ground-aware)
+
+1. **Footprint.** Project the removed segment straight down onto the ground: the area to
+   repair, as a mask in a top-down view.
+2. **Junk under the object.** Render with and without the object; splats in the footprint
+   that only show once it is gone, sit above the local ground and are dark or stretched
+   are the candidates. Enclosed by the object's hull: they go with the object. The rest
+   are removed (hidden, restorable).
+3. **Local ground surface.** Fit a plane, or a low-order height field for uneven ground,
+   to the ground splats in a ring around the footprint.
+4. **Fill.** Copy ground splats, clutter included, from the ring into the footprint,
+   placed on the fitted surface, rotated to its normal, colour matched to the rim.
+   Patch-based so leaves stay whole. Then hand over to a brush (ours or Splat Patch) for
+   touch-up.
+5. **Height field for Unreal.** Export the fitted ground as a height field with a colour
+   texture; the clutter stays as splats on top.
+
+Optional later: a 2D inpaint of the top view (LaMa or Qwen Image Edit through ComfyUI)
+as the source for the fill instead of cloning.
+
+### Tests (join the regression set)
+
+- Cases: bike footprint; three or four vehicles in the truck scene.
+- Measures: footprint coverage from above (no hole), colour and brightness statistics of
+  the fill against the ring, no splat left above ground height plus a tolerance, splat
+  density against the ring, time. Plus top and low-angle sheets for a human check, since
+  "does not stand out" is a visual judgement.
+
 ## Highlight nearby splats on click
 
 In Click Points mode a click already sticks to the splat under the cursor. Idea (user):
@@ -42,18 +109,66 @@ click "touches" before running SAM.
   distance vs connected neighbours only, and whether the highlight is just feedback or
   also becomes a seed/region for the segment.
 
-## Regression tests
+## Regression tests (plan, 2026-12-06)
 
-Proper regression tests so a new feature cannot quietly break an old one (user,
-2026-12-06: "crown" could be selected before, now it seems to act as a negative prompt;
-examples to follow).
-- A few small saved splats with known-good prompts (text, clicks, text + clicks, Not) and
-  the expected segment per prompt.
-- Run headless (background Blender or plain Python on dumped arrays, as the scratch tests
-  do now) against ComfyUI and compare labels with the stored result: splat-count and
-  overlap thresholds, not exact equality, since SAM output shifts slightly.
-- Cached masks for the pure-logic parts (vote, cleanup, zoom box growth) so those tests
-  run without ComfyUI.
+Goal: run the same prompts and clicks on a fixed set of splats after every change and
+measure what moved, so a new feature cannot quietly break an old one. First known case:
+"crown" could be selected before, later it seemed to act as a negative prompt.
+
+### Test case = splat + prompts + approved result
+
+- `case.json`: splat file, segments (text, clicks in object space, Not, mode), all run
+  settings, a short note on what a good result looks like.
+- `baseline.npz`: the approved label and instance per splat, plus the masks SAM returned.
+- Captured from the panel: a "Save as Test Case" button writes both from the active
+  object, so cases come out of normal testing instead of being written by hand.
+
+### Scenes (most variance first)
+
+| Kind | Scene | What it stresses |
+|---|---|---|
+| Wide open | trucks / excavator yard | zoom box, small object in a big scene, ground |
+| Tight, similar objects | nutcracker shelf | touching figures, instances, hair |
+| See-through, thin parts | bike in leaves | spokes, Not prompt, helper clicks |
+| Tabletop, soft surfaces | fruit bowl | deep splats inside translucent skin (studio light); the case the spatial cleanup was built for |
+| Interior | exhibition room | walls, large flat segments |
+| Small / macro | carder bee | never gave a good result: kept as a known-fail case to track, not a pass/fail gate |
+
+Splats stay out of the repo (size, other people's captures): a manifest lists where each
+came from and a checksum; the files live in a local data folder.
+
+Focus (user, 2026-12-06): two main use cases decide which scenes matter most:
+1. industrial site scanning / robotics / simulation (trucks, excavator, construction site);
+2. hobbyists and content producers cleaning up scans (nutcracker, bike, fruit).
+
+### Two layers
+
+- **Replay (seconds, no ComfyUI):** the saved masks are fed back in place of SAM. Tests
+  vote, cleanup, voxel sizing, instances, zoom box logic. Only valid while the rendered
+  views are unchanged; if they change the runner says so and asks for a full run.
+- **Full (minutes, needs ComfyUI):** renders, calls SAM3, runs everything. Catches changes
+  in rendering, prompting and the ComfyUI workflow.
+
+### What is measured, per segment
+
+- Overlap (IoU) with the approved result, splats gained and lost.
+- Instance count, zoom box size, number of SAM calls, run time.
+- Hard checks: no segment empty, zoom box within its cap, no crash.
+- Pass / warn / fail on IoU (start at 0.95 / 0.85). The noise floor is measured by running
+  each baseline twice, since SAM output shifts a little between runs.
+
+### Approved result is not ground truth
+
+A difference can be an improvement. The report shows, per changed segment, a contact
+sheet of the splats gained and lost; `--accept` makes the new result the baseline.
+For two scenes (one wide, one tight) a hand-corrected result gives a real accuracy figure.
+
+### Build order
+
+1. Save as Test Case + headless runner (full layer) on nutcracker and trucks.
+2. Comparison and report (table + sheets), `--accept`.
+3. Replay layer.
+4. Remaining scenes; "crown" as the first regression case.
 
 ## Save debug views
 

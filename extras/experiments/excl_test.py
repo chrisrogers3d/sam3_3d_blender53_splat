@@ -18,6 +18,7 @@ def run(tag, segs):
     t = time.time()
     res = core.run_pipeline(pos, col, segs, client, cfg, scale=scale, alpha=alpha)
     lab = res["lab"]
+    print("not_ignored", res.get("not_ignored"))
     print(tag, f"{time.time()-t:.0f}s", {s["name"]: int((lab == i).sum()) for i, s in enumerate(segs)},
           "of user-bike:", [int(((lab == i) & (src == 0)).sum()) for i in range(len(segs))],
           "of user-leaves:", [int(((lab == i) & (src == 1)).sum()) for i in range(len(segs))], flush=True)
@@ -36,3 +37,6 @@ if "B" in which:
     run("B_leaves_not_bicycle", [S(name="leaves", mode="TEXT", prompts=["leaves"], exclude=["bicycle"])])
 if "C" in which:
     run("C_bicycle", [S(name="bicycle", mode="TEXT", prompts=["bicycle"])])
+if "N" in which:      # nutcracker: the user's crown prompt with a Not list that contains the crown's containers
+    run("N_crown", [S(name="crown", mode="TEXT", prompts=["crown", "hat", "helmet"],
+                      exclude=["body", "wall", "feet", "face", "uniform", "head", "hair"])])

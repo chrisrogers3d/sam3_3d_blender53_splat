@@ -340,7 +340,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
             return v["only"] == li
         return v["only"] is None
 
-    masks, excl = {}, {}
+    masks, excl, swallowed = {}, {}, {}
     prog = {"k": 0, "total": 1}
 
     def run_job(vi, li, kind, payload, tag=""):
@@ -368,6 +368,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
                 if vis[i]:
                     m &= ~client.point_mask(names[vi], pixel_of(v, np.array([i], int)).tolist(), [],
                                             cfg["model_path"], (v["w"], v["h"]))
+        whole = m.copy()
         for pr in s.get("exclude", ()):
             if not m.any():
                 break
@@ -375,6 +376,11 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
             if key not in excl:
                 excl[key] = client.text_mask(names[vi], pr, cfg["confidence"], cfg["model_path"], (v["w"], v["h"]))
                 _save_mask(wd, vi, "not_" + pr, excl[key])
+            # a Not prompt that covers nearly all of the segment in this view is its container
+            # ("head" for a crown), not something beside it: cutting it would delete the segment
+            if (whole & excl[key]).sum() > 0.8 * whole.sum():
+                swallowed[(li, pr)] = swallowed.get((li, pr), 0) + 1
+                continue
             m &= ~excl[key]
         masks[(vi, li)] = m
         _save_mask(wd, vi, segments[li]["name"], m)
@@ -482,6 +488,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
         json.dump({"views": [[v["az"], v["el"], v["w"], v["h"], v["only"]] for v in views],
                    "segments": [s["name"] for s in segments], "counts": counts,
                    "masks": len(masks)}, fh, indent=1)
+    res["not_ignored"] = [(segments[li]["name"], pr, k) for (li, pr), k in sorted(swallowed.items())]
     res["regions"] = [None if sg.get("zoom") is None else (sg["zoom"][0].tolist(), sg["zoom"][1].tolist())
                       for sg in segments]
     return res

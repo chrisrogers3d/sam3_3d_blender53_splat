@@ -31,11 +31,13 @@ class ComfyError(RuntimeError):
 
 
 class Client:
-    def __init__(self, url, timeout=600.0, cancel=None, backend="NATIVE", refine=2, max_det=100):
+    def __init__(self, url, timeout=600.0, cancel=None, backend="NATIVE", refine=2, max_det=100,
+                 text_refine=0):
         self.url = url.rstrip("/")
         self.backend = backend
         self.refine = int(refine)       # NATIVE: SAM decoder refinement passes
         self.max_det = int(max_det)     # NATIVE: objects kept per text prompt
+        self.text_refine = int(text_refine)   # NATIVE: refinement passes for text prompts
         self.cid = str(uuid.uuid4())
         self.timeout = timeout
         self.cancel = cancel
@@ -137,7 +139,10 @@ class Client:
                 text = f"{text}:{self.max_det}"
             wf = self._native(image, model_path,
                               {"10": {"class_type": "CLIPTextEncode", "inputs": {"text": text, "clip": ["1", 1]}}},
-                              {"conditioning": ["10", 0], "threshold": float(confidence)})
+                              {"conditioning": ["10", 0], "threshold": float(confidence),
+                               # refinement runs per detection: ~10 s for a prompt with many hits
+                               # against 0.7 s, for a mask that is 99.5% the same
+                               "refine_iterations": self.text_refine})
             return self._masks(self.run(wf), "5", size)
         wf = {
             "1": {"class_type": "LoadSAM3Model", "inputs": {"model_path": model_path}},

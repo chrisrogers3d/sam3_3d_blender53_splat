@@ -515,6 +515,10 @@ class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
         obj["sam3_run"] = json.dumps(dict(self._run, need=int(need), regions=res.get("regions")))
         msg = apply_result(obj, context.scene.splat_sam3)
         STATUS["last"] = f"Done in {dt:.0f}s: {msg}"
+        ign = res.get("not_ignored")
+        if ign:
+            STATUS["last"] += "; Not ignored where it covers the whole segment: " + ", ".join(
+                f"'{pr}' ({k} views)" for _, pr, k in ign)
         self.report({"INFO"}, STATUS["last"])
         draw.invalidate()
         _redraw_all(context)
