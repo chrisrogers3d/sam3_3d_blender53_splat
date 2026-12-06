@@ -1,2 +1,6 @@
 __pycache__/
 *.pyc
+extras/experiments/*.npz
+extras/experiments/*.png
+extras/experiments/video/
+extras/experiments/excl*/

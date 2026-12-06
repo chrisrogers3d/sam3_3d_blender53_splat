@@ -42,6 +42,27 @@ click "touches" before running SAM.
   distance vs connected neighbours only, and whether the highlight is just feedback or
   also becomes a seed/region for the segment.
 
+## Regression tests
+
+Proper regression tests so a new feature cannot quietly break an old one (user,
+2026-12-06: "crown" could be selected before, now it seems to act as a negative prompt;
+examples to follow).
+- A few small saved splats with known-good prompts (text, clicks, text + clicks, Not) and
+  the expected segment per prompt.
+- Run headless (background Blender or plain Python on dumped arrays, as the scratch tests
+  do now) against ComfyUI and compare labels with the stored result: splat-count and
+  overlap thresholds, not exact equality, since SAM output shifts slightly.
+- Cached masks for the pure-logic parts (vote, cleanup, zoom box growth) so those tests
+  run without ComfyUI.
+
+## Save debug views
+
+Option to save debug views for debugging a solve.
+- Already saved per run in the work dir: every rendered view and every mask.
+- Missing: an on/off option and a chosen folder, the prompt points drawn on the views,
+  the Not masks next to the segment mask, the zoom box per segment, one contact sheet per
+  segment, and the settings used for the run.
+
 ## Related findings (2026-12-05, bike in leaves)
 
 - `SAM3_VideoTrack` over a 48-frame orbit gives much steadier masks than per-view prompts
