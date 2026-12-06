@@ -25,6 +25,9 @@ class _Base:
 class SPLATSAM_PT_main(_Base, bpy.types.Panel):
     bl_label = "SAM3 Splat Segmentation"
 
+    def draw_header(self, context):
+        self.layout.operator("splat_sam3.about", text="", icon="INFO", emboss=False)
+
     def draw(self, context):
         lay = self.layout
         st = context.scene.splat_sam3
@@ -38,6 +41,7 @@ class SPLATSAM_PT_main(_Base, bpy.types.Panel):
             return
         d = obj.splat_sam3
         lay.label(text=f"{obj.name}: {len(obj.data.points):,} splats", icon="OUTLINER_OB_POINTCLOUD")
+        lay.operator("splat_sam3.focus_click", icon="ZOOM_SELECTED")
 
         row = lay.row()
         row.template_list("SPLATSAM_UL_segments", "", d, "segments", d, "index", rows=3)
@@ -59,6 +63,8 @@ class SPLATSAM_PT_main(_Base, bpy.types.Panel):
                 box.label(text="LMB adds a part   Ctrl+LMB removes one", icon="MOUSE_LMB")
             else:
                 box.label(text="LMB +   Ctrl+LMB -   Backspace undo", icon="MOUSE_LMB")
+                if STATUS["picking"]:
+                    box.label(text="Finish: Right-click / Esc / Enter", icon="CHECKMARK")
             box.prop(s, "exclude", text="Not", icon="REMOVE")
 
         lay.separator()
@@ -161,6 +167,8 @@ class SPLATSAM_PT_settings(_Base, bpy.types.Panel):
         lay.use_property_split = True
         lay.use_property_decorate = False
         st = context.scene.splat_sam3
+        col = lay.column(heading="View")
+        col.prop(st, "focus_size")
         col = lay.column(heading="Crop")
         col.prop(st, "crop_mode")
         if st.crop_mode == "AUTO":

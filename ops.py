@@ -6,11 +6,13 @@ import time
 import bpy
 import numpy as np
 from bpy.props import BoolProperty, EnumProperty
+from mathutils import Vector
 
 from . import cleanup, comfy, core, draw, locators, splatio
 from .props import PALETTE
 
-STATUS = {"running": False, "msg": "", "frac": 0.0, "elapsed": 0.0, "last": ""}
+STATUS = {"running": False, "picking": False, "focus": False, "msg": "", "frac": 0.0, "elapsed": 0.0, "last": ""}
+FINISH_KEYS = "Right-click, Esc or Enter in the viewport"
 
 
 def fmt_elapsed(sec):
@@ -34,6 +36,55 @@ class _PCOp:
     @classmethod
     def poll(cls, context):
         return _pc(context) is not None and not STATUS["running"]
+
+
+class _NotPicking(_PCOp):
+    """Greyed out while Click Points / Zoom to Click is active; the tooltip says how to finish."""
+    @classmethod
+    def poll(cls, context):
+        if STATUS["picking"]:
+            cls.poll_message_set(f"Finish clicking points first: press {FINISH_KEYS}")
+            return False
+        if STATUS["focus"]:
+            cls.poll_message_set("Zoom to Click is waiting for a click: click a splat, or press Esc / Right-click")
+            return False
+        return super().poll(context)
+
+
+def frame_distance(radius, lens, width, height, perspective):
+    """view_distance that makes a sphere of the given world radius fill the smaller viewport side."""
+    import math
+    short = min(width, height) / max(width, height, 1)
+    half = 18.0 / lens * short                    # tan(half fov) across the short side (36 mm sensor)
+    return radius / math.sin(math.atan(half)) if perspective else 2.0 * radius / (36.0 / lens * short)
+
+
+def pickable_points(obj, st):
+    """Object-local positions of the splats worth clicking (opaque enough)."""
+    pc = obj.data
+    p = splatio.read_attr(pc, "position").astype(np.float32)
+    base = splatio.read_attr(pc, "radiance:base")
+    a = base[:, 3] if base is not None and base.ndim == 2 and base.shape[1] >= 4 else np.ones(len(p))
+    return p[a > max(st.alpha_min, 0.1)]
+
+
+def pick_screen_point(pos, mw, region, rv, mx, my):
+    """Front-most splat (object-local position) under region pixel (mx, my), or None."""
+    M = np.array(rv.perspective_matrix @ mw, np.float64)
+    xyz = pos @ M[:3, :3].T + M[:3, 3]
+    w = pos @ M[3, :3] + M[3, 3]
+    ok = w > 1e-6
+    nd = xyz / np.where(ok, w, 1)[:, None]
+    sx = (nd[:, 0] + 1) * 0.5 * region.width
+    sy = (nd[:, 1] + 1) * 0.5 * region.height
+    d2 = (sx - mx) ** 2 + (sy - my) ** 2
+    depth = w if rv.is_perspective else nd[:, 2]
+    for rad in (4, 9, 18):
+        c = np.nonzero(ok & (d2 < rad * rad) & (np.abs(nd[:, 2]) <= 1))[0]
+        if len(c):
+            front = c[depth[c] <= np.percentile(depth[c], 5)]
+            return tuple(pos[front[np.argmin(d2[front])]])
+    return None
 
 
 # ------------------------------------------------------------------ segments
@@ -83,7 +134,7 @@ class SPLATSAM_OT_points_clear(_PCOp, bpy.types.Operator):
 
 # ------------------------------------------------------------------ picking
 
-class SPLATSAM_OT_pick(_PCOp, bpy.types.Operator):
+class SPLATSAM_OT_pick(_NotPicking, bpy.types.Operator):
     """Click splat points for the active segment. LMB positive, Ctrl+LMB negative,
     Backspace undo last, Right-click / Esc / Enter to finish. Navigation passes through"""
     bl_idname = "splat_sam3.pick"
@@ -100,15 +151,14 @@ class SPLATSAM_OT_pick(_PCOp, bpy.types.Operator):
             bpy.ops.splat_sam3.segment_add()
         st = context.scene.splat_sam3
         pc = obj.data
-        p = splatio.read_attr(pc, "position").astype(np.float32)
-        base = splatio.read_attr(pc, "radiance:base")
-        a = base[:, 3] if base is not None and base.ndim == 2 and base.shape[1] >= 4 else np.ones(len(p))
-        self._pos = p[a > max(st.alpha_min, 0.1)]
+        self._pos = pickable_points(obj, st)
         self._obj = obj.name
         self._region = next(r for r in context.area.regions if r.type == "WINDOW")
         self._rv3d = context.space_data.region_3d
         context.window_manager.modal_handler_add(self)
+        STATUS["picking"] = True
         self._header(context)
+        _redraw_all(context)
         return {"RUNNING_MODAL"}
 
     def _header(self, context):
@@ -126,7 +176,9 @@ class SPLATSAM_OT_pick(_PCOp, bpy.types.Operator):
         return d.segments[d.index] if 0 <= d.index < len(d.segments) else None
 
     def _finish(self, context):
+        STATUS["picking"] = False
         context.area.header_text_set(None)
+        _redraw_all(context)
         return {"FINISHED"}
 
     def modal(self, context, event):
@@ -159,23 +211,98 @@ class SPLATSAM_OT_pick(_PCOp, bpy.types.Operator):
 
     def _pick(self, mx, my):
         obj = bpy.data.objects.get(self._obj)
-        r, rv = self._region, self._rv3d
-        M = np.array(rv.perspective_matrix @ obj.matrix_world, np.float64)
-        p = self._pos
-        xyz = p @ M[:3, :3].T + M[:3, 3]
-        w = p @ M[3, :3] + M[3, 3]
-        ok = w > 1e-6
-        nd = xyz / np.where(ok, w, 1)[:, None]
-        sx = (nd[:, 0] + 1) * 0.5 * r.width
-        sy = (nd[:, 1] + 1) * 0.5 * r.height
-        d2 = (sx - mx) ** 2 + (sy - my) ** 2
-        depth = w if rv.is_perspective else nd[:, 2]
-        for rad in (4, 9, 18):
-            c = np.nonzero(ok & (d2 < rad * rad) & (np.abs(nd[:, 2]) <= 1))[0]
-            if len(c):
-                front = c[depth[c] <= np.percentile(depth[c], 5)]
-                return tuple(p[front[np.argmin(d2[front])]])
-        return None
+        return pick_screen_point(self._pos, obj.matrix_world, self._region, self._rv3d, mx, my)
+
+
+class SPLATSAM_OT_focus_click(_NotPicking, bpy.types.Operator):
+    """Zoom to Click: the next click on a splat frames the area around it (assign a hotkey in
+    the add-on preferences). Esc / right-click cancels. Navigation passes through while waiting"""
+    bl_idname = "splat_sam3.focus_click"
+    bl_label = "Zoom to Click"
+
+    def invoke(self, context, event):
+        if context.area is None or context.area.type != "VIEW_3D":
+            self.report({"WARNING"}, "Run from the 3D viewport")
+            return {"CANCELLED"}
+        rv = context.space_data.region_3d
+        if rv.view_perspective == "CAMERA":
+            self.report({"WARNING"}, "Leave camera view first")
+            return {"CANCELLED"}
+        obj = _pc(context)
+        st = context.scene.splat_sam3
+        self._pos = pickable_points(obj, st)
+        if not len(self._pos):
+            self.report({"WARNING"}, "No visible splats to click")
+            return {"CANCELLED"}
+        self._obj = obj.name
+        self._region = next(r for r in context.area.regions if r.type == "WINDOW")
+        self._rv3d = rv
+        self._area = context.area
+        self._anim = None
+        # frame size: a fraction of the splat's extent, in world units
+        sample = self._pos[:: max(1, len(self._pos) // 200_000)]
+        ext = float((np.percentile(sample, 99, 0) - np.percentile(sample, 1, 0)).max())
+        self._radius = max(ext * float(np.linalg.norm(np.array(obj.matrix_world)[:3, :3], axis=0).max())
+                           * st.focus_size * 0.5, 1e-6)
+        STATUS["focus"] = True
+        self._notice(context, True)
+        _redraw_all(context)
+        context.window_manager.modal_handler_add(self)
+        return {"RUNNING_MODAL"}
+
+    def _notice(self, context, on):
+        """Viewport notification: header text, status bar text and a crosshair cursor."""
+        msg = "ZOOM TO CLICK: click a splat to frame it   |   Esc / Right-click to cancel"
+        self._area.header_text_set(msg if on else None)
+        if context.workspace:
+            context.workspace.status_text_set(msg if on else None)
+        if on:
+            context.window.cursor_modal_set("CROSSHAIR")
+        else:
+            context.window.cursor_modal_restore()
+
+    def _end(self, context, result):
+        if self._anim is not None:
+            context.window_manager.event_timer_remove(self._timer)
+        STATUS["focus"] = False
+        self._notice(context, False)
+        _redraw_all(context)
+        return result
+
+    def modal(self, context, event):
+        if self._anim is not None:                         # easing the view to its target
+            if event.type != "TIMER":
+                return {"RUNNING_MODAL"}
+            t0, (loc0, d0), (loc1, d1) = self._anim
+            t = min((time.time() - t0) / 0.25, 1.0)
+            k = t * t * (3 - 2 * t)
+            self._rv3d.view_location = loc0.lerp(loc1, k)
+            self._rv3d.view_distance = d0 + (d1 - d0) * k
+            self._area.tag_redraw()
+            return self._end(context, {"FINISHED"}) if t >= 1.0 else {"RUNNING_MODAL"}
+        if event.type in {"RIGHTMOUSE", "ESC"} and event.value == "PRESS":
+            return self._end(context, {"CANCELLED"})
+        if event.type == "LEFTMOUSE" and event.value == "PRESS" and not event.alt:
+            r = self._region
+            mx, my = event.mouse_x - r.x, event.mouse_y - r.y
+            if not (0 <= mx < r.width and 0 <= my < r.height):
+                return {"PASS_THROUGH"}
+            obj = bpy.data.objects.get(self._obj)
+            co = None if obj is None else pick_screen_point(self._pos, obj.matrix_world, r, self._rv3d, mx, my)
+            if obj is None:
+                return self._end(context, {"CANCELLED"})
+            if co is None:
+                self.report({"INFO"}, "No splat point under the cursor")
+                return {"RUNNING_MODAL"}
+            rv = self._rv3d
+            sp = context.space_data
+            dist = frame_distance(self._radius, sp.lens, r.width, r.height, rv.is_perspective)
+            self._anim = (time.time(), (rv.view_location.copy(), rv.view_distance),
+                          (obj.matrix_world @ Vector(co), dist))
+            self._timer = context.window_manager.event_timer_add(0.01, window=context.window)
+            self._area.header_text_set(None)
+            return {"RUNNING_MODAL"}
+        return {"PASS_THROUGH"}
 
 
 # ------------------------------------------------------------------ server
@@ -223,7 +350,7 @@ def _view_azimuth(context):
     return math.degrees(math.atan2(to_cam.y, to_cam.x))
 
 
-class SPLATSAM_OT_run(_PCOp, bpy.types.Operator):
+class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
     """Render views of the splat, run SAM3 for every segment and vote a label per point"""
     bl_idname = "splat_sam3.run"
     bl_label = "Segment Splat"
@@ -615,15 +742,25 @@ class SPLATSAM_OT_open_workdir(bpy.types.Operator):
 
 
 classes = (SPLATSAM_OT_segment_add, SPLATSAM_OT_segment_remove, SPLATSAM_OT_points_clear,
-           SPLATSAM_OT_pick, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
+           SPLATSAM_OT_pick, SPLATSAM_OT_focus_click, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
            SPLATSAM_OT_extract, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
 
 
+@bpy.app.handlers.persistent
+def _reset_picking(*_):
+    # loading a file drops modal handlers without calling _finish
+    STATUS["picking"] = STATUS["focus"] = False
+
+
 def register():
+    STATUS["picking"] = STATUS["focus"] = False
     for c in classes:
         bpy.utils.register_class(c)
+    bpy.app.handlers.load_pre.append(_reset_picking)
 
 
 def unregister():
+    if _reset_picking in bpy.app.handlers.load_pre:
+        bpy.app.handlers.load_pre.remove(_reset_picking)
     for c in reversed(classes):
         bpy.utils.unregister_class(c)

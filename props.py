@@ -157,6 +157,10 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     workdir: StringProperty(name="Work Dir", subtype="DIR_PATH", default="",
                             description="Renders and masks (default: Blender temp)")
 
+    focus_size: FloatProperty(name="Zoom Size", default=0.1, min=0.005, max=1, subtype="FACTOR",
+                              description="Zoom to Click frames an area this big around the clicked splat, "
+                                          "as a fraction of the splat's size. Smaller = closer in")
+
     show_prompts: BoolProperty(name="Prompts", default=True, update=_redraw)
     show_result: BoolProperty(name="Result Overlay", default=True, update=_overlay_dirty)
     overlay_size: FloatProperty(name="Size", default=2.0, min=1, max=8, update=_redraw)
