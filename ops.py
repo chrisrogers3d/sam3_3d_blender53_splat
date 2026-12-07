@@ -15,6 +15,39 @@ STATUS = {"running": False, "picking": False, "focus": False, "msg": "", "frac":
 FINISH_KEYS = "Right-click, Esc or Enter in the viewport"
 
 
+def _wrap(text, n):
+    out, cur = [], ""
+    for w in text.split():
+        if len(cur) + len(w) + 1 > n and cur:
+            out.append(cur)
+            cur = w
+        else:
+            cur = f"{cur} {w}".strip()
+    return out + ([cur] if cur else [])
+
+
+def stat_lines(text):
+    """One entry per ';', each wrapped at 46 characters; continuation lines are indented by two spaces."""
+    lines = []
+    for entry in text.split(";"):
+        entry = entry.strip()
+        if not entry:
+            continue
+        parts = _wrap(entry, 46) if len(entry) > 46 else [entry]
+        lines.append(parts[0])
+        lines.extend("  " + p for p in parts[1:])
+    return lines
+
+
+def set_last(context, text):
+    """Set the stats text and refill the collection the stats panel lists (draw code cannot write it)."""
+    STATUS["last"] = text
+    coll = context.window_manager.splat_sam3_stats
+    coll.clear()
+    for line in stat_lines(text):
+        coll.add().name = line
+
+
 def fmt_elapsed(sec):
     m, s = divmod(int(sec), 60)
     return f"{m}:{s:02d}"
@@ -92,6 +125,7 @@ def pick_screen_point(pos, mw, region, rv, mx, my):
 class SPLATSAM_OT_segment_add(_PCOp, bpy.types.Operator):
     bl_idname = "splat_sam3.segment_add"
     bl_label = "Add Segment"
+    bl_description = "Add a segment prompt. Each prompt produces one segment: the splats it selects"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -107,6 +141,7 @@ class SPLATSAM_OT_segment_add(_PCOp, bpy.types.Operator):
 class SPLATSAM_OT_segment_remove(_PCOp, bpy.types.Operator):
     bl_idname = "splat_sam3.segment_remove"
     bl_label = "Remove Segment"
+    bl_description = "Remove the active segment prompt and the segment it produces"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -121,7 +156,7 @@ class SPLATSAM_OT_segment_remove(_PCOp, bpy.types.Operator):
 class SPLATSAM_OT_points_clear(_PCOp, bpy.types.Operator):
     bl_idname = "splat_sam3.points_clear"
     bl_label = "Clear Points"
-    bl_description = "Remove all clicked points from the active segment"
+    bl_description = "Remove all clicked points from the active segment prompt"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
@@ -135,7 +170,7 @@ class SPLATSAM_OT_points_clear(_PCOp, bpy.types.Operator):
 # ------------------------------------------------------------------ picking
 
 class SPLATSAM_OT_pick(_NotPicking, bpy.types.Operator):
-    """Click splat points for the active segment. LMB positive, Ctrl+LMB negative,
+    """Click splat points for the active segment prompt. LMB positive, Ctrl+LMB negative,
     Backspace undo last, Right-click / Esc / Enter to finish. Navigation passes through"""
     bl_idname = "splat_sam3.pick"
     bl_label = "Click Points"
@@ -320,10 +355,10 @@ class SPLATSAM_OT_check_server(bpy.types.Operator):
             if not missing and st.backend == "NATIVE" and st.native_model not in client.checkpoints():
                 missing = [f"checkpoint {st.native_model} (put it in ComfyUI/models/checkpoints)"]
         except comfy.ComfyError as e:
-            STATUS["last"] = str(e)
+            set_last(context, str(e))
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        STATUS["last"] = ("ComfyUI ready" if not missing else "Missing: " + ", ".join(missing))
+        set_last(context, "ComfyUI ready" if not missing else "Missing: " + ", ".join(missing))
         self.report({"INFO"} if not missing else {"WARNING"}, STATUS["last"])
         return {"FINISHED"}
 
@@ -351,7 +386,7 @@ def _view_azimuth(context):
 
 
 class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
-    """Render views of the splat, run SAM3 for every segment and vote a label per point"""
+    """Render views of the splat, run SAM3 for every segment prompt and vote a label per point; each prompt gives one segment"""
     bl_idname = "splat_sam3.run"
     bl_label = "Segment Splat"
     bl_options = {"REGISTER", "UNDO"}
@@ -389,10 +424,15 @@ class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
 
         mw = np.array(obj.matrix_world)
         segments, warn = [], []
-        for s in segs:
+        sync_lock(obj)
+        self._slot = []                 # run label -> segment index (Keep Result segments are skipped)
+        for si, s in enumerate(segs):
+            if s.locked:
+                continue
             d = {"name": s.name, "mode": s.mode, "pos_idx": [], "neg_idx": [],
                  "prompts": [t.strip() for t in s.text.split(",") if t.strip()],
-                 "exclude": [t.strip() for t in s.exclude.split(",") if t.strip()]}
+                 "exclude": ([t.strip() for t in s.exclude.split(",") if t.strip()]
+                             if s.mode == "TEXT" else [])}
             if True:
                 for pt in s.points:
                     w = mw[:3, :3] @ np.array(pt.co) + mw[:3, 3]
@@ -419,6 +459,10 @@ class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
                 self.report({"ERROR"}, f"Segment '{s.name}' has no text prompt")
                 return {"CANCELLED"}
             segments.append(d)
+            self._slot.append(si)
+        if not segments:
+            self.report({"ERROR"}, "Every segment is set to Keep Result: nothing to run")
+            return {"CANCELLED"}
         if warn:
             self.report({"WARNING"}, f"Clicks outside the crop ignored in: {', '.join(sorted(set(warn)))}")
 
@@ -437,9 +481,11 @@ class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
             "workdir": os.path.join(base, safe, run_id),
         }
         self._n, self._idx, self._obj = n, idx, obj.name
-        self._names = [s["name"] for s in segments]
-        self._run = {"names": self._names, "modes": [s["mode"] for s in segments],
-                     "seeds": [s.get("seed_co", []) for s in segments]}
+        self._names = [s.name for s in segs]
+        seeds = [[] for _ in segs]
+        for k, si in enumerate(self._slot):
+            seeds[si] = segments[k].get("seed_co", [])
+        self._run = {"names": self._names, "modes": [s.mode for s in segs], "seeds": seeds}
         self._cancel = False
         self._result = self._error = None
         self._t0 = time.time()
@@ -493,14 +539,20 @@ class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
         dt = time.time() - self._t0
         obj = bpy.data.objects.get(self._obj)
         if self._error or obj is None:
-            STATUS["last"] = f"Failed: {self._error or 'object gone'}"
+            set_last(context, f"Failed: {self._error or 'object gone'}")
             self.report({"ERROR"} if self._error != "cancelled" else {"WARNING"}, STATUS["last"])
             _redraw_all(context)
             return {"CANCELLED"}
         res = self._result
         lab, conf, seen, need = res["lab"], res["conf"], res["seen"], res["need"]
+        slot = np.array(self._slot, np.int32)           # run labels -> segment indices
+        lab = np.where(lab >= 0, slot[np.maximum(lab, 0)], lab)
+        alt = np.where(res["alt"] >= 0, slot[np.maximum(res["alt"], 0)], res["alt"])
+        regions = [None] * len(self._names)
+        for k, r in enumerate(res.get("regions") or []):
+            regions[int(slot[k])] = r
         al = np.full(self._n, -1, np.int32)
-        al[self._idx] = res["alt"]
+        al[self._idx] = alt
         splatio.write_attr(obj.data, ".sam3_alt", "INT", al)
         raw = np.full(self._n, -2, np.int32)          # -2 = outside the crop
         raw[self._idx] = lab
@@ -512,13 +564,14 @@ class SPLATSAM_OT_run(_NotPicking, bpy.types.Operator):
         splatio.write_attr(obj.data, ".sam3_seen", "INT", sn)
         splatio.write_attr(obj.data, "sam3_conf", "FLOAT", cf)
         obj["sam3_segments"] = json.dumps(self._names)
-        obj["sam3_run"] = json.dumps(dict(self._run, need=int(need), regions=res.get("regions")))
+        obj["sam3_run"] = json.dumps(dict(self._run, need=int(need), regions=regions))
         msg = apply_result(obj, context.scene.splat_sam3)
-        STATUS["last"] = f"Done in {dt:.0f}s: {msg}"
+        text = f"Done in {dt:.0f}s: {msg}"
         ign = res.get("not_ignored")
         if ign:
-            STATUS["last"] += "; Not ignored where it covers the whole segment: " + ", ".join(
+            text += "; Not ignored where it covers the whole segment: " + ", ".join(
                 f"'{pr}' ({k} views)" for _, pr, k in ign)
+        set_last(context, text)
         self.report({"INFO"}, STATUS["last"])
         draw.invalidate()
         _redraw_all(context)
@@ -532,6 +585,36 @@ def _fmt_len(v):
     return f"{v:.2f} m" if v >= 1 else f"{v * 100:.1f} cm" if v >= 0.01 else f"{v * 1000:.1f} mm"
 
 
+def sync_lock(obj):
+    """.sam3_lock holds, per splat, the segment index it is frozen in by Keep Result (-1 = not
+    frozen). A segment is snapshotted from the current sam3_label the first time it is seen
+    locked, and dropped from the attribute when it is unlocked. Returns the array or None."""
+    pc = obj.data
+    locked = [i for i, s in enumerate(obj.splat_sam3.segments) if s.locked]
+    lock = splatio.read_attr(pc, ".sam3_lock")
+    if lock is None and not locked:
+        return None
+    changed = lock is None
+    if lock is None:
+        lock = np.full(len(pc.points), -1, np.int32)
+    stale = (lock >= 0) & ~np.isin(lock, locked)
+    if stale.any():
+        raw = splatio.read_attr(pc, ".sam3_raw")
+        if raw is not None:             # unlocked: the kept splats go back in as an ordinary result
+            raw[stale] = lock[stale]
+            splatio.write_attr(pc, ".sam3_raw", "INT", raw)
+        lock[stale] = -1
+        changed = True
+    lab = _labels(obj)
+    for li in locked:
+        if lab is not None and not (lock == li).any() and (lab == li).any():
+            lock[lab == li] = li
+            changed = True
+    if changed:
+        splatio.write_attr(pc, ".sam3_lock", "INT", lock)
+    return lock
+
+
 def apply_result(obj, st):
     """Raw vote (.sam3_raw / .sam3_seen) -> sam3_label (with cleanup) and sam3_instance."""
     pc = obj.data
@@ -541,6 +624,9 @@ def apply_result(obj, st):
     if raw is None or seen is None or not run:
         raise RuntimeError("No raw result on this object; run Segment Splat first")
     n_lab = len(run["names"])
+    lock = sync_lock(obj)
+    raw = splatio.read_attr(pc, ".sam3_raw")            # sync_lock may have put unlocked splats back
+    kept = [i for i, s in enumerate(obj.splat_sam3.segments) if i < n_lab and s.locked]
     idx = np.nonzero(raw != -2)[0]
     apos, _, alpha, _ = splatio.splat_arrays(obj)
     pos = apos[idx]
@@ -576,7 +662,7 @@ def apply_result(obj, st):
     full = np.full(len(raw), -1, np.int32)
     full[idx] = lab
     # optional: segments with Include Strays take faint and enclosed splats (adds only)
-    want = [i for i, s in enumerate(obj.splat_sam3.segments) if i < n_lab and s.strays]
+    want = [i for i, s in enumerate(obj.splat_sam3.segments) if i < n_lab and s.strays and i not in kept]
     kind = None
     if want and len(idx):
         vox = {}
@@ -589,6 +675,11 @@ def apply_result(obj, st):
                                          enclose=st.stray_enclose)
         msg.append("strays " + ", ".join(f"{run['names'][li]} +{a:,} faint +{b:,} enclosed"
                                          for li, (a, b) in sst.items()))
+    if lock is not None and kept:                           # Keep Result: frozen segments come back as they were
+        full[np.isin(full, kept)] = -1
+        fz = np.isin(lock, kept)
+        full[fz] = lock[fz]
+        msg.append("kept " + ", ".join(run["names"][li] for li in kept))
     man = splatio.read_attr(pc, ".sam3_manual")
     if man is not None:                                     # hand edits win over everything
         add = (man >= 0) & (man < n_lab)
@@ -611,9 +702,13 @@ def apply_result(obj, st):
         fi = np.full(len(raw), -1, np.int32)
         fi[idx] = inst
         splatio.write_attr(pc, "sam3_instance", "INT", fi)
+        obj["sam3_pieces"] = json.dumps([int(p) for p in pieces])
         msg.append("instances " + ", ".join(f"{nm} {k}" for nm, k in zip(run["names"], pieces)))
-    elif pc.attributes.get("sam3_instance") is not None:
-        pc.attributes.remove(pc.attributes["sam3_instance"])
+    else:
+        if pc.attributes.get("sam3_instance") is not None:
+            pc.attributes.remove(pc.attributes["sam3_instance"])
+        if "sam3_pieces" in obj:
+            del obj["sam3_pieces"]
     pc.update_tag()
     draw.invalidate()
     counts = ", ".join(f"{nm} {int((full == i).sum()):,}" for i, nm in enumerate(run["names"]))
@@ -637,7 +732,7 @@ class SPLATSAM_OT_cleanup(_PCOp, bpy.types.Operator):
         except RuntimeError as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        STATUS["last"] = f"Cleanup {time.time() - t:.1f}s: {msg}"
+        set_last(context, f"Cleanup {time.time() - t:.1f}s: {msg}")
         self.report({"INFO"}, STATUS["last"])
         _redraw_all(context)
         return {"FINISHED"}
@@ -778,10 +873,11 @@ class SPLATSAM_OT_extract(_PCOp, bpy.types.Operator):
 
     @classmethod
     def description(cls, context, props):
-        what = "the active segment's" if props.which == "ACTIVE" else "every segment's"
+        what = "the active segment" if props.which == "ACTIVE" else "every segment"
+        pieces = ", one object per instance" if props.per_instance else ""
         if props.remove:
-            return f"Separate {what} points into new point cloud objects, removing them from the original"
-        return f"Copy {what} points into new point cloud objects, leaving the original untouched"
+            return f"Move the splats of {what} into new point cloud objects{pieces}, taking them out of the original"
+        return f"Copy the splats of {what} into new point cloud objects{pieces}, leaving the original untouched"
     locator: BoolProperty(name="Locator + Box", default=True,
                           description="Parent each new object to an Empty at its opacity-weighted centre, "
                                       "with a bounding box Empty")
@@ -845,9 +941,12 @@ class SPLATSAM_OT_clear_result(_PCOp, bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        pc = _pc(context).data
+        obj = _pc(context)
+        pc = obj.data
+        if "sam3_pieces" in obj:
+            del obj["sam3_pieces"]
         for n in ("sam3_label", "sam3_conf", "sam3_instance", ".sam3_raw", ".sam3_seen", ".sam3_alt",
-                  ".sam3_stray", ".sam3_manual"):
+                  ".sam3_stray", ".sam3_manual", ".sam3_lock"):
             a = pc.attributes.get(n)
             if a is not None:
                 pc.attributes.remove(a)

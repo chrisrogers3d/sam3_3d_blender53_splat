@@ -52,9 +52,10 @@ before copying it in; the `-main` suffix GitHub adds is not a valid Python modul
 3. **Segment Splat**. It runs in the background and shows progress in the panel and status bar.
    Esc cancels.
 4. **Result**: a coloured overlay per segment. **Select Segment** sets the edit-mode selection.
-   **Extract Active / All** copies segments into new point cloud objects with all attributes.
-   **Extract Instances** makes one object per connected piece (e.g. every figure of a
-   `nutcracker` text segment).
+   **Extract** moves segments into new point cloud objects with all attributes. Choose
+   **Active** or **All** segments, and **Whole** or **Per Instance** (one object per connected
+   piece, e.g. every figure of a `nutcracker` text segment). **Keep in Original** copies
+   instead of moving. The button's label says what it will do.
 5. **Spatial Cleanup / Split Instances** (Result panel) post-process the vote. Change the settings
    and press **Re-apply Cleanup**; this takes about 1 s and doesn't re-run SAM.
 
@@ -79,8 +80,8 @@ Spread the clicks over the whole object. Clicks on one part (only the head) sele
 
 **Locators.** **Add Locators + Boxes** makes, per segment or instance, an Empty at the
 opacity-weighted centre and a cube Empty fitted to the middle 98% of the splats, turned about Z
-to the footprint. They go in the `SAM3 Locators` collection. Extract parents each new object to
-its locator. A box Empty also works as the crop's **Box Object**.
+to the footprint. They go in the `SAM3 Locators` collection. With **Locator + Box** on, Extract
+parents each new object to its locator. A box Empty also works as the crop's **Box Object**.
 
 ## How it works (`core.py`)
 
