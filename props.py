@@ -51,13 +51,13 @@ class SPLATSAM_Segment(bpy.types.PropertyGroup):
                          "Clicks are optional helpers: a positive click adds what it hits, "
                          "a negative click removes it"),
     ], default="POINTS")
-    text: StringProperty(name="Text", default="", description="Text of this segment prompt; comma-separate synonyms",
+    text: StringProperty(name="Positive Text", default="", description="Text of this segment prompt; comma-separate synonyms",
                          update=_text_to_name)
     locked: BoolProperty(name="Keep Result", default=False,
                          description="Keep this segment as it is now. Segment Splat skips its prompt, and "
                                      "neither a new run nor Re-apply Cleanup changes its splats. Use it "
                                      "to solve other segment prompts without redoing this one")
-    exclude: StringProperty(name="Exclude", default="",
+    exclude: StringProperty(name="Negative Text", default="",
                             description="Text prompt(s), comma separated, for things that must NOT end up in "
                                         "this segment (e.g. leaves). Their masks are cut out of the "
                                         "segment's mask in every view")

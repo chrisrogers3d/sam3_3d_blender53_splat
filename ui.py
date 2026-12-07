@@ -99,7 +99,9 @@ class SPLATSAM_PT_segments(_Child, bpy.types.Panel):
                 box.label(text="Result kept: Segment Splat skips this prompt", icon="LOCKED")
             box.row().prop(s, "mode", expand=True)
             if s.mode == "TEXT":
-                box.prop(s, "text", text="")
+                col = box.column(align=True)
+                col.prop(s, "text", text="Positive", icon="ADD")
+                col.prop(s, "exclude", text="Negative", icon="REMOVE")
             row = box.row(align=True)
             row.operator("splat_sam3.pick", icon="RESTRICT_SELECT_OFF",
                          text="Click Points" if s.mode == "POINTS" else "Helper Clicks")
@@ -110,8 +112,6 @@ class SPLATSAM_PT_segments(_Child, bpy.types.Panel):
                 box.label(text="LMB +   Ctrl+LMB -   Backspace undo", icon="MOUSE_LMB")
                 if STATUS["picking"]:
                     box.label(text="Finish: Right-click / Esc / Enter", icon="CHECKMARK")
-            if s.mode == "TEXT":
-                box.prop(s, "exclude", text="Not", icon="REMOVE")
 
         if STATUS["running"]:
             lay.progress(factor=STATUS["frac"],
