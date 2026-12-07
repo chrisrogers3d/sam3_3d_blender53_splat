@@ -3,6 +3,53 @@
 Notes from testing the addon on real splats. Each entry says what was run, what came out,
 and what is still unverified.
 
+## Excavator: ghost left behind after Extract (2026-12-07)
+
+Scene: a construction-site capture, 2.48M splats, one excavator. Text "excavator" plus
+8 helper clicks gave a good segment (352k splats). After Extract and moving the excavator,
+a ghostly excavator with seat and yellow haze stayed in the original.
+
+Cause: the capture has very low opacities (median 0.03). Min Opacity 0.02 leaves 846k
+splats (40% of the scene) out of segmentation, about 155k of them in among the excavator's
+own splats. They never get a label, so Extract leaves them. Splats hidden inside the cab
+were a much smaller part (thousands).
+
+Fix: the per-segment option **Include Strays** (off by default, runs after cleanup, only
+adds splats). On this scene, tested on a temporary copy of the data, not through a fresh
+panel run:
+
+| | Splats |
+|---|---|
+| Excavator without the option | 355,813 |
+| Added: faint splats whose judged neighbours are mostly excavator | +160,498 |
+| Added: unjudged splats with excavator voxels on all six sides | +5,175 |
+
+Rendered alone, the added splats form a complete faint excavator, cab included. Rendered
+without them, the ghost is gone from the original.
+
+Still left: a clump of large dark and yellow splats low under the body (about 6k splats,
+many never visible in any view). They are not enclosed on all sides, so the option does
+not take them. This is the under-vehicle junk in the ground tools plan.
+
+Second round, against 5,377 leftover splats the user selected by hand as belonging to
+the excavator (mostly large splats inside the body, which is open underneath):
+
+- The first enclosed rule (segment voxels on all six axis sides) missed most of them,
+  the downward side being the one that failed. It was replaced by rays in 26 directions
+  with an **Enclosure** setting (default 0.8). At 0.8 a re-run catches 3,386 of the 5,377
+  and 1,458 splats the user had not selected (653 of those at ground level).
+- The convex hull of the segment's 8 positive clicks holds 2,764 leftover splats, 2,763
+  of them in the user's selection. So a hull of well-placed clicks is a precise manual
+  tool, though it covers only the volume between the clicks.
+- No automatic rule got all of them, so the panel has hand edits: Show Click Hull,
+  Select Inside, Add Selection, Remove Selection. Hand edits survive Re-apply Cleanup.
+  The operators were tested on a temporary object; the hull drawing in the viewport was
+  not checked by eye.
+
+A convex hull of the whole segment was measured as an alternative and rejected: 212k leftover splats lie inside
+the excavator's convex hull, 19k of them clearly seen and judged as not excavator (ground
+and air under the boom).
+
 ## Bike lying in leaves (2026-12-05)
 
 Scene: an outdoor forest capture, 5.35M splats, with a mountain bike lying on fallen

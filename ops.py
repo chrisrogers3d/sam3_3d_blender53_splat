@@ -542,7 +542,8 @@ def apply_result(obj, st):
         raise RuntimeError("No raw result on this object; run Segment Splat first")
     n_lab = len(run["names"])
     idx = np.nonzero(raw != -2)[0]
-    pos = splatio.splat_arrays(obj)[0][idx]
+    apos, _, alpha, _ = splatio.splat_arrays(obj)
+    pos = apos[idx]
     lab = raw[idx].astype(np.int16)
     size = float((np.percentile(pos, 99, 0) - np.percentile(pos, 1, 0)).max()) if len(idx) else 1.0
     msg = []
@@ -574,8 +575,36 @@ def apply_result(obj, st):
                    + "/".join(_fmt_len(v) for v in dict.fromkeys(stats["voxel"]) if v > 0))
     full = np.full(len(raw), -1, np.int32)
     full[idx] = lab
+    # optional: segments with Include Strays take faint and enclosed splats (adds only)
+    want = [i for i, s in enumerate(obj.splat_sam3.segments) if i < n_lab and s.strays]
+    kind = None
+    if want and len(idx):
+        vox = {}
+        for li in want:
+            v = stats["voxel"][li] if st.cleanup else 0.0
+            m = full == li
+            vox[li] = v if v > 0 else (cleanup.segment_voxel(apos[m], st.seg_voxel) if m.any() else 1.0)
+        full, kind, sst = cleanup.strays(apos, full, (raw == -2) & (alpha <= st.alpha_min), want, vox,
+                                         judged=(raw == -1) & (seen >= run.get("need", 3)),
+                                         enclose=st.stray_enclose)
+        msg.append("strays " + ", ".join(f"{run['names'][li]} +{a:,} faint +{b:,} enclosed"
+                                         for li, (a, b) in sst.items()))
+    man = splatio.read_attr(pc, ".sam3_manual")
+    if man is not None:                                     # hand edits win over everything
+        add = (man >= 0) & (man < n_lab)
+        full[add] = man[add]
+        out = (man <= -2) & (full == -man - 2)
+        full[out] = -1
+        if add.any() or out.any():
+            msg.append(f"by hand +{int(add.sum()):,} -{int(out.sum()):,}")
+    if kind is not None:
+        splatio.write_attr(pc, ".sam3_stray", "INT", kind)
+    elif pc.attributes.get(".sam3_stray") is not None:
+        pc.attributes.remove(pc.attributes[".sam3_stray"])
     splatio.write_attr(pc, "sam3_label", "INT", full)
     if st.instances and len(idx):
+        idx = np.nonzero((raw != -2) | (full >= 0))[0]      # strays get an instance too
+        pos, lab = apos[idx], full[idx]
         inst, pieces = cleanup.split_instances(
             pos, lab, n_lab, st.instance_voxel * size,
             density=st.inst_density if st.voxel_ref == "SEGMENT" else None)
@@ -587,8 +616,8 @@ def apply_result(obj, st):
         pc.attributes.remove(pc.attributes["sam3_instance"])
     pc.update_tag()
     draw.invalidate()
-    counts = ", ".join(f"{nm} {int((lab == i).sum()):,}" for i, nm in enumerate(run["names"]))
-    return "; ".join([counts + f", none {int((lab < 0).sum()):,}"] + msg)
+    counts = ", ".join(f"{nm} {int((full == i).sum()):,}" for i, nm in enumerate(run["names"]))
+    return "; ".join([counts + f", none {int(((full < 0) & (raw != -2)).sum()):,}"] + msg)
 
 
 class SPLATSAM_OT_cleanup(_PCOp, bpy.types.Operator):
@@ -639,6 +668,101 @@ class SPLATSAM_OT_select(_PCOp, bpy.types.Operator):
         if mode == "EDIT":
             bpy.ops.object.mode_set(mode="EDIT")
         self.report({"INFO"}, f"Selected {int(sel.sum()):,} points")
+        return {"FINISHED"}
+
+
+class SPLATSAM_OT_select_hull(_PCOp, bpy.types.Operator):
+    """Select every splat inside the convex hull of the active segment's positive clicks
+    (needs 4 or more clicks). Check the selection in Edit Mode, then use Add Selection"""
+    bl_idname = "splat_sam3.select_hull"
+    bl_label = "Select Inside"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        obj = _pc(context)
+        d = obj.splat_sam3
+        if not 0 <= d.index < len(d.segments):
+            self.report({"ERROR"}, "Pick a segment in the list first")
+            return {"CANCELLED"}
+        pts = [tuple(p.co) for p in d.segments[d.index].points if p.positive]
+        hull = draw.click_hull(pts)
+        if hull is None:
+            self.report({"ERROR"}, "Needs 4 or more positive clicks that are not all in one plane")
+            return {"CANCELLED"}
+        mode = obj.mode
+        if mode == "EDIT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        pos = splatio.read_attr(obj.data, "position").astype(np.float64)
+        sel = np.ones(len(pos), bool)
+        for a, b, c, e in hull[1]:
+            sel &= pos[:, 0] * a + pos[:, 1] * b + pos[:, 2] * c + e <= 1e-6
+        splatio.write_attr(obj.data, ".selection", "BOOLEAN", sel)
+        obj.data.update_tag()
+        if mode == "EDIT":
+            bpy.ops.object.mode_set(mode="EDIT")
+        self.report({"INFO"}, f"Selected {int(sel.sum()):,} splats inside the click hull")
+        return {"FINISHED"}
+
+
+class SPLATSAM_OT_assign(_PCOp, bpy.types.Operator):
+    """Hand edit: put the selected splats into the active segment, or take them out of it.
+    Select splats in Edit Mode first. The edit is kept when the cleanup is re-applied"""
+    bl_idname = "splat_sam3.assign"
+    bl_label = "Add Selection"
+    bl_options = {"REGISTER", "UNDO"}
+
+    remove: BoolProperty(name="Remove", default=False, options={"SKIP_SAVE"})
+
+    @classmethod
+    def description(cls, context, props):
+        if props.remove:
+            return "Take the selected splats out of the active segment (select them in Edit Mode first)"
+        return "Put the selected splats into the active segment (select them in Edit Mode first)"
+
+    def execute(self, context):
+        obj = _pc(context)
+        d = obj.splat_sam3
+        if not 0 <= d.index < len(d.segments):
+            self.report({"ERROR"}, "Pick a segment in the list first")
+            return {"CANCELLED"}
+        mode = obj.mode
+        if mode == "EDIT":
+            bpy.ops.object.mode_set(mode="OBJECT")          # flushes the edit-mode selection
+        pc = obj.data
+        sel = splatio.read_attr(pc, ".selection")
+        if sel is None or not sel.any():
+            if mode == "EDIT":
+                bpy.ops.object.mode_set(mode="EDIT")
+            self.report({"ERROR"}, "No splats selected: select some in Edit Mode first")
+            return {"CANCELLED"}
+        sel = sel.astype(bool)
+        n, li = len(sel), d.index
+        lab = _labels(obj)
+        lab = np.full(n, -1, np.int32) if lab is None else lab
+        man = splatio.read_attr(pc, ".sam3_manual")
+        man = np.full(n, -1, np.int32) if man is None else man
+        if self.remove:
+            sel &= lab == li
+            man[sel] = -li - 2
+            lab[sel] = -1
+        else:
+            sel &= lab != li
+            man[sel] = li
+            lab[sel] = li
+        splatio.write_attr(pc, ".sam3_manual", "INT", man)
+        splatio.write_attr(pc, "sam3_label", "INT", lab)
+        inst = splatio.read_attr(pc, "sam3_instance")
+        if inst is not None:
+            inst[sel] = -1 if self.remove else 0
+            splatio.write_attr(pc, "sam3_instance", "INT", inst)
+        pc.update_tag()
+        draw.invalidate()
+        if mode == "EDIT":
+            bpy.ops.object.mode_set(mode="EDIT")
+        _redraw_all(context)
+        k = int(sel.sum())
+        self.report({"INFO"}, f"{k:,} splats {'taken out of' if self.remove else 'added to'} "
+                              f"'{d.segments[li].name}' ({int((lab == li).sum()):,} now)")
         return {"FINISHED"}
 
 
@@ -722,7 +846,8 @@ class SPLATSAM_OT_clear_result(_PCOp, bpy.types.Operator):
 
     def execute(self, context):
         pc = _pc(context).data
-        for n in ("sam3_label", "sam3_conf", "sam3_instance", ".sam3_raw", ".sam3_seen", ".sam3_alt"):
+        for n in ("sam3_label", "sam3_conf", "sam3_instance", ".sam3_raw", ".sam3_seen", ".sam3_alt",
+                  ".sam3_stray", ".sam3_manual"):
             a = pc.attributes.get(n)
             if a is not None:
                 pc.attributes.remove(a)
@@ -747,7 +872,7 @@ class SPLATSAM_OT_open_workdir(bpy.types.Operator):
 
 classes = (SPLATSAM_OT_segment_add, SPLATSAM_OT_segment_remove, SPLATSAM_OT_points_clear,
            SPLATSAM_OT_pick, SPLATSAM_OT_focus_click, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
-           SPLATSAM_OT_extract, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
+           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
 
 
 @bpy.app.handlers.persistent

@@ -66,6 +66,10 @@ class SPLATSAM_PT_main(_Base, bpy.types.Panel):
                 if STATUS["picking"]:
                     box.label(text="Finish: Right-click / Esc / Enter", icon="CHECKMARK")
             box.prop(s, "exclude", text="Not", icon="REMOVE")
+            box.prop(s, "strays")
+            row = box.row(align=True)
+            row.prop(st, "show_hull", toggle=True, icon="MESH_ICOSPHERE")
+            row.operator("splat_sam3.select_hull", icon="RESTRICT_SELECT_OFF")
 
         lay.separator()
         if STATUS["running"]:
@@ -98,6 +102,7 @@ class SPLATSAM_PT_result(_Base, bpy.types.Panel):
         row = lay.row(align=True)
         row.prop(st, "show_prompts", toggle=True)
         row.prop(st, "show_result", toggle=True)
+        lay.prop(st, "show_strays")
         row = lay.row(align=True)
         row.prop(st, "overlay_size")
         row.prop(st, "overlay_max", text="Max")
@@ -115,6 +120,7 @@ class SPLATSAM_PT_result(_Base, bpy.types.Panel):
         sub.prop(st, "fill_iters")
         sub.prop(st, "smooth")
         sub.prop(st, "min_island")
+        box.prop(st, "stray_enclose")
         sub.prop(st, "click_bound")
         row = sub.row()
         row.active = st.click_bound
@@ -126,6 +132,11 @@ class SPLATSAM_PT_result(_Base, bpy.types.Panel):
         row = box.row()
         row.enabled = attrs.get(".sam3_raw") is not None
         row.operator("splat_sam3.cleanup", icon="FILE_REFRESH")
+        col = lay.column(align=True)
+        col.label(text="Fix by hand (select in Edit Mode):")
+        row = col.row(align=True)
+        row.operator("splat_sam3.assign", text="Add Selection", icon="ADD").remove = False
+        row.operator("splat_sam3.assign", text="Remove Selection", icon="REMOVE").remove = True
         col = lay.column(align=True)
         col.enabled = has
         col.operator("splat_sam3.select", icon="RESTRICT_SELECT_OFF")

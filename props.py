@@ -50,6 +50,11 @@ class SPLATSAM_Segment(bpy.types.PropertyGroup):
                             description="Text prompt(s), comma separated, for things that must NOT be in this "
                                         "segment (e.g. leaves). Their masks are cut out of this segment's "
                                         "mask in every view")
+    strays: BoolProperty(name="Include Strays", default=False,
+                         description="After the cleanup, this segment also takes splats the views could "
+                                     "not judge: faint splats (below Min Opacity) sitting among its own, "
+                                     "and splats enclosed by it on all sides (e.g. inside a cab). Only "
+                                     "adds splats. Press Re-apply Cleanup after changing it")
     color: FloatVectorProperty(name="Color", subtype="COLOR", size=3, min=0, max=1,
                                default=(0.95, 0.75, 0.15), update=_overlay_dirty)
     points: CollectionProperty(type=SPLATSAM_Point)
@@ -148,6 +153,11 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     min_island: FloatProperty(name="Min Island", default=0.05, min=0, max=1,
                               description="Text segments drop pieces smaller than this fraction of their "
                                           "largest piece. Point segments keep only the pieces with clicks")
+    stray_enclose: FloatProperty(name="Enclosure", default=0.8, min=0.5, max=1.0, subtype="FACTOR",
+                                 description="Include Strays: an unjudged splat joins the segment when "
+                                             "the segment surrounds it in this share of directions. "
+                                             "Lower takes more (open cabs, undersides), higher takes "
+                                             "only fully enclosed splats")
     instances: BoolProperty(name="Split Instances", default=True,
                             description="Write sam3_instance: separate connected pieces per segment "
                                         "(e.g. each figure of a 'nutcracker' text segment)")
@@ -163,6 +173,13 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
 
     show_prompts: BoolProperty(name="Prompts", default=True, update=_redraw)
     show_result: BoolProperty(name="Result Overlay", default=True, update=_overlay_dirty)
+    show_hull: BoolProperty(name="Show Click Hull", default=False, update=_redraw,
+                            description="Draw the convex hull of the active segment's positive clicks "
+                                        "(needs 4 or more clicks). A view only: it does not change the "
+                                        "segmentation. Select Inside picks the splats it contains")
+    show_strays: BoolProperty(name="Show Strays", default=False, update=_overlay_dirty,
+                              description="Result overlay: draw the splats added by Include Strays in "
+                                          "white (faint) and magenta (enclosed)")
     overlay_size: FloatProperty(name="Size", default=2.0, min=1, max=8, update=_redraw)
     overlay_max: IntProperty(name="Max Points", default=400000, min=10000, max=4000000, update=_overlay_dirty)
 

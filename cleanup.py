@@ -387,6 +387,100 @@ def split_instances(pos, lab, n_labels, voxel, min_piece=0.02, progress=None, de
     return inst, pieces
 
 
+def _box3(c):
+    """Dense 3D array -> sum over each cell and its 26 neighbours."""
+    d = c.shape
+    p = np.pad(c, 1)
+    out = np.zeros_like(c)
+    for i in range(3):
+        for j in range(3):
+            for k in range(3):
+                out += p[i:i + d[0], j:j + d[1], k:k + d[2]]
+    return out
+
+
+def _ray_hits(occ):
+    """Dense bool grid -> per cell, in how many of the 26 grid directions a ray from that cell
+    meets an occupied cell (int8, 0..26). One sweep per direction."""
+    hits = np.zeros(occ.shape, np.int8)
+    for d in _OFFS:
+        a = int(np.nonzero(d)[0][0])
+        o = np.moveaxis(occ, a, 0)
+        b, c = [int(d[i]) for i in range(3) if i != a]
+        n, J, K = o.shape
+        h = np.zeros_like(o)
+        step = int(d[a])
+        for i in (range(n - 2, -1, -1) if step > 0 else range(1, n)):
+            p = np.pad(o[i + step] | h[i + step], 1)
+            h[i] = p[1 + b:1 + b + J, 1 + c:1 + c + K]
+        hits += np.moveaxis(h, 0, a)
+    return hits
+
+
+def strays(pos, lab, faint, want, voxels, judged=None, share=0.5, min_count=3, occ_share=0.25,
+           enclose=0.8, max_cells=3e7, progress=None):
+    """Optional last step: a segment picks up splats the vote and cleanup could not reach.
+    It only adds splats to the wanted segments, it never removes any.
+
+    pos (n,3) every splat of the object; lab (n,) label after cleanup (-1 none);
+    faint (n,) bool: splats left out of segmentation for low opacity (never judged);
+    want: label ids with the option on; voxels: {label: voxel size};
+    judged (n,) bool: splats seen in enough views and rejected, never taken as enclosed.
+
+    1. faint:    a faint splat joins the segment when the judged splats in its voxel
+                 neighbourhood are mostly that segment (at least min_count, share of all judged).
+    2. enclosed: an unlabelled splat joins when rays from it meet segment voxels in at least
+                 `enclose` of the 26 grid directions, e.g. the inside of a cab that is open
+                 underneath. A voxel counts as segment when it holds at least occ_share x the
+                 median count of the segment's voxels, so a few mislabelled splats under the
+                 ground do not close the volume from below. Run twice: splats taken in the
+                 first round help enclose the next.
+    Returns (lab int32, kind int8: 0 no, 1 faint, 2 enclosed, stats {label: (faint, enclosed)})."""
+    lab = lab.astype(np.int32).copy()
+    kind = np.zeros(len(lab), np.int8)
+    stats = {}
+    for li in want:
+        seg = lab == li
+        stats[li] = (0, 0)
+        if seg.sum() < 50:
+            continue
+        if progress:
+            progress(f"Strays: label {li}")
+        vx = float(voxels[li])
+        ext = pos[seg].max(0) - pos[seg].min(0)
+        while np.prod(np.ceil(ext / vx) + 5) > max_cells:
+            vx *= 1.26
+        lo = pos[seg].min(0) - 2 * vx
+        hi = pos[seg].max(0) + 2 * vx
+        near = np.nonzero(np.all((pos >= lo) & (pos < hi), axis=1))[0]
+        dims = np.ceil((hi - lo) / vx).astype(np.int64) + 1
+        q = np.floor((pos[near] - lo) / vx).astype(np.int64)
+        flat = (q[:, 0] * dims[1] + q[:, 1]) * dims[2] + q[:, 2]
+        ln, fn = lab[near], faint[near]
+        size = int(np.prod(dims))
+        S = np.bincount(flat[ln == li], minlength=size).astype(np.float32).reshape(dims)
+        O = np.bincount(flat[(ln != li) & ~fn], minlength=size).astype(np.float32).reshape(dims)
+        Sb, Ob = _box3(S).ravel()[flat], _box3(O).ravel()[flat]
+        take1 = fn & (ln < 0) & (Sb >= min_count) & (Sb >= share * (Sb + Ob))
+        cand = (ln < 0) & ~take1
+        if judged is not None:
+            cand &= ~judged[near]
+        need_hits = int(np.ceil(enclose * 26 - 1e-6))
+        take2 = np.zeros(len(near), bool)
+        for _ in range(2):
+            S2 = S + np.bincount(flat[take1 | take2], minlength=size).reshape(dims)
+            occ = S2 >= max(2.0, occ_share * float(np.median(S2[S2 > 0])))
+            new = cand & ~take2 & (_ray_hits(occ).ravel()[flat] >= need_hits)
+            if not new.any():
+                break
+            take2 |= new
+        lab[near[take1 | take2]] = li
+        kind[near[take1]] = 1
+        kind[near[take2]] = 2
+        stats[li] = (int(take1.sum()), int(take2.sum()))
+    return lab, kind, stats
+
+
 def _counts(lab, n):
     return [int((lab == i).sum()) for i in range(n)] + [int((lab < 0).sum())]
 
