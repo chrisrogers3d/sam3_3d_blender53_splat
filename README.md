@@ -100,13 +100,15 @@ git clone https://github.com/chrisrogers3d/sam3_3d_blender53_splat.git splat_sam
 
 Then enable **SAM3 Splat Segmentation** in Edit > Preferences > Add-ons.
 
-Instead of cloning, you can download the release ZIP from the
+Instead of cloning, you can download `splat_sam3_seg-<version>.zip` from the
 [Releases page](https://github.com/chrisrogers3d/sam3_3d_blender53_splat/releases/latest)
-and install it with Edit > Preferences > Add-ons > Install from Disk.
+and install it with Edit > Preferences > Add-ons > Install from Disk. That also enables the
+addon.
 
-If you download the ZIP from GitHub instead, unpack it and rename the folder to
-`splat_sam3_seg` before copying it in. The `-main` suffix GitHub adds is not a valid Python
-module name.
+Use that file, not the **Source code** ZIP on the same page or the green **Code > Download
+ZIP** button. Those unpack to a folder ending in `-main` or a version number, which is not a
+valid Python module name, so Blender cannot load it. If you have one of those, unpack it and
+rename the folder to `splat_sam3_seg` before copying it into the addons folder.
 
 Setting this up with an AI coding agent? Point it at [INSTALL.md](INSTALL.md), which has
 the same steps with a check after each one.
