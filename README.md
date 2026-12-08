@@ -68,6 +68,25 @@ is Meta AI's [SAM 3](https://ai.meta.com/sam3/).
 
 How each of these was done is under [Workflows](#workflows).
 
+### Example files
+
+Blender files with the segmented result, to open and try. All need Blender 5.3 or newer.
+They are on Google Drive, which shows a "can't scan for viruses" notice before large
+downloads.
+
+| File | Size | Source splat |
+|---|---|---|
+| [Excavator](https://drive.google.com/file/d/1wkjFsSSSa1s_l7E40yGXEn9a4TACoMnN/view) | 157 MB | ["Excavator1.3"](https://superspl.at/scene/7736373e) by Tyler Flannery ([@atlasrecon](https://superspl.at/user/atlasrecon)), CC BY 4.0 |
+| [Trucks at a mine](https://drive.google.com/file/d/1nSBPRIclX6DoC1eHoRuocxfnp7X2wBcJ/view) | 779 MB | ["Gold King Mine Ghost Town - Lower Truck Loop - Jerome, Arizona"](https://superspl.at/scene/bb5062d1) by Paolo Tosolini ([@tosolini](https://superspl.at/user/tosolini)), CC BY 4.0 |
+| [Rally car](https://drive.google.com/file/d/1ofXGZPbomkMVghwS3XuMQQ7vFNsaelV8/view) | 462 MB | ["Toyota 222D rally car at The Loh Collection museum"](https://superspl.at/scene/fdfbc1f7) by Goran ([@gorank](https://superspl.at/user/gorank)), CC BY 4.0 |
+| [Nutcracker crowns](https://drive.google.com/file/d/1o0AjaDhB7kEPz6RFcmZyeAG7OQDZhoDO/view) | 200 MB | ["Nutcracker Shelf"](https://superspl.at/scene/a94a2656) by Chris Rogers ([@crocro](https://superspl.at/user/crocro)), MIT |
+
+The splats belong to their authors. The first three are licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and are shared here with
+segmentation results added; credit the author if you share renders or exports of them. The
+nutcracker scene is by the author of this addon and is under the MIT license, like this
+repository.
+
 ## Quick start
 
 ### You need
