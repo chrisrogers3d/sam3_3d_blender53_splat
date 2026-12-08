@@ -73,7 +73,9 @@ How each of these was done is under [Workflows](#workflows).
 ### You need
 
 - Blender 5.3 and a splat imported as a point cloud object (it has `radiance:base` and
-  `scale` attributes).
+  `scale` attributes). The
+  [SuperSplat Blender addon](https://github.com/playcanvas/supersplat-blender-extension)
+  imports scenes from [superspl.at](https://superspl.at) in that form.
 - [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 0.37 or newer, running. The addon
   talks to `http://127.0.0.1:8188` unless you change it under Settings > ComfyUI.
 - The SAM3.1 checkpoint `sam3.1_multiplex_fp16.safetensors` (1.75 GB) from
@@ -351,3 +353,8 @@ By Chris Rogers and Claude. [chrisrogers3d.graphics](https://chrisrogers3d.graph
 Segmentation by [SAM 3](https://github.com/facebookresearch/sam3) from Meta
 ([project page](https://ai.meta.com/sam3/)), run through
 [ComfyUI](https://github.com/comfyanonymous/ComfyUI). MIT license, see [LICENSE](LICENSE).
+
+Thanks to [SuperSplat](https://github.com/playcanvas/supersplat) (PlayCanvas) for the splat
+editor and hosting at [superspl.at](https://superspl.at). The example splats were brought
+into Blender with the
+[SuperSplat Blender addon](https://github.com/playcanvas/supersplat-blender-extension).
