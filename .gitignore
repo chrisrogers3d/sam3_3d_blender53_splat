@@ -4,3 +4,6 @@ extras/experiments/*.npz
 extras/experiments/*.png
 extras/experiments/video/
 extras/experiments/excl*/
+dist/
+media/
+.idea/

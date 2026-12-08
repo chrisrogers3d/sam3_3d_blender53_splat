@@ -1,28 +1,88 @@
-# SAM3 Splat Segmentation (Blender 5.3 addon)
+# SAM3 Splat Segmentation
 
-Segment a Gaussian splat (`POINTCLOUD` object with `radiance:base`, `scale`, ...) into parts with
-SAM3, prompted by **text** or by **points clicked on the splat**. Pure numpy + stdlib in Blender;
-SAM3 runs in ComfyUI.
+**Chris says:**
 
-## Requirements
+I was exploring ways to work with splats and adopted a previous tool I made to segment
+unstructured meshes, for generative characters, using Meta AI's SAM3 via ComfyUI (local or ComfyCloud could work). This
+version uses Blender 5.3+ as a UI/splat display and ComfyUI as the inference manager and SAM3.x + Numpy to do the work, so
+it's not dependent on Blender or Comfy, we could make an interface for Omniverse or Unreal.
 
-- Blender 5.3 (the splat must be a point cloud object with `radiance:base` and `scale` attributes).
-- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) running and reachable from Blender
-  (default `http://127.0.0.1:8188`; change it under Settings in the panel).
+It seems useful, so I wanted to share.  Please let me know if it is.  MIT Licensed.
+
+Future possibilities:
+
+- Inpainting the hole in the ground after something has been removed (lots of papers about
+  this recently, a Blender brush tool)
+- Automating more of the interior removal (clicks have more spatial weight, so text could add
+  clicks)
+- Partitioning objects (I tried particulate on the Timberjack)
+- Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable)
+- Segmented object to character (this experiment started as an auto-rigger)
+- Frontends for Unreal 5.9 (native splats), Omniverse, Houdini, HuggingFace
+- Wasm/WebGPU backend, React frontend for SuperSplat editor, ThreeJS, WebXR
+
+**Claude says:**
+
+A Blender 5.3 addon that cuts a Gaussian splat into objects. Type what you want
+(`excavator`) or click on it, and the addon marks the splats that belong to it. Then extract
+them into their own object that you can move, hide, delete or export. The segmentation model
+is Meta AI's [SAM 3](https://ai.meta.com/sam3/).
+
+<!-- MEDIA hero video: excavator_speed_run.mp4 (36 s).
+     GitHub plays a video inline only when it is uploaded through the web editor: edit this
+     README on github.com, drag the MP4 into the text box, and GitHub inserts a
+     https://github.com/user-attachments/assets/... line. Put that line here, on its own.
+     The file must be under 10 MB on a free account (100 MB on a paid one). -->
+
+<!-- Under the video, once it is on the website:
+     **[More examples and the full walkthrough](https://chrisrogers3d.graphics)** -->
+
+- **Text or clicks.** Prompt with words, with points clicked on the splat, or both.
+- **Fix it without starting over.** Positive and negative clicks, a negative text prompt,
+  and hand edits correct a result (Chris: you can use the convex hull tool after a solve)
+- **Real objects, not just a mask.** Extract gives new point cloud objects with every splat
+  attribute intact, each with a locator and a fitted bounding box.
+- **Nothing to install in Blender (except this addon).** The addon is plain Python and numpy. SAM3 runs in
+  ComfyUI with its built-in nodes.
+
+## Who it is for
+
+- **Site scans, robotics and simulation.** Take vehicles and equipment out of a captured
+  site, or pull one out as a separate asset with a pivot and bounds.
+- **Scan cleanup for content.** Remove the bystander, the tripod or the car from a capture,
+  or isolate the one object you scanned.
+
+## Examples
+
+<!-- MEDIA stills: three images per example in docs/media/, each about 1200 px wide, JPG.
+     Remove the comment markers around the table when the files are in the repo.
+
+| | Before | Prompt | After |
+|---|---|---|---|
+| **Bike in leaves** | ![](docs/media/bike_before.jpg) | ![](docs/media/bike_prompt.jpg) | ![](docs/media/bike_after.jpg) |
+| **Nutcrackers** | ![](docs/media/nutcracker_before.jpg) | ![](docs/media/nutcracker_prompt.jpg) | ![](docs/media/nutcracker_after.jpg) |
+| **Car museum** | ![](docs/media/museum_before.jpg) | ![](docs/media/museum_prompt.jpg) | ![](docs/media/museum_after.jpg) |
+
+     Under the table, one line per example saying what the prompt was (text and clicks),
+     and the credit and licence for each capture that is not your own. -->
+
+How each of these was done is under [Workflows](#workflows).
+
+## Quick start
+
+### You need
+
+- Blender 5.3 and a splat imported as a point cloud object (it has `radiance:base` and
+  `scale` attributes).
+- [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 0.37 or newer, running. The addon
+  talks to `http://127.0.0.1:8188` unless you change it under Settings > ComfyUI.
 - The SAM3.1 checkpoint `sam3.1_multiplex_fp16.safetensors` (1.75 GB) from
-  [Comfy-Org/sam3.1](https://huggingface.co/Comfy-Org/sam3.1) in `ComfyUI/models/checkpoints`.
+  [Comfy-Org/sam3.1](https://huggingface.co/Comfy-Org/sam3.1), placed in
+  `ComfyUI/models/checkpoints`.
 
-That is all: the addon uses ComfyUI's built-in SAM3 nodes (`SAM3_Detect`), so no custom nodes
-are needed. ComfyUI 0.37 has them; older versions may not.
+No ComfyUI custom nodes and no extra Python packages are needed.
 
-**Older setup.** Settings > **SAM3 Nodes** > *ComfyUI-SAM3* switches back to the custom nodes
-[ComfyUI-SAM3](https://github.com/PozzettiAndrea/ComfyUI-SAM3) and
-[sam3_3d_blender](https://github.com/chrisrogers3d/sam3_3d_blender) (for `BlenderSAM3SaveMask`),
-with the SAM3 checkpoint at `ComfyUI/models/sam3/sam3.pt`.
-
-The addon itself needs no extra Python packages.
-
-## Install
+### Install
 
 Clone the repo into Blender's addons folder under the name `splat_sam3_seg`:
 
@@ -30,96 +90,264 @@ Clone the repo into Blender's addons folder under the name `splat_sam3_seg`:
 git clone https://github.com/chrisrogers3d/sam3_3d_blender53_splat.git splat_sam3_seg
 ```
 
-The addons folder is:
-
-- Windows: `%APPDATA%\Blender Foundation\Blender\5.3\scripts\addons`
-- macOS: `~/Library/Application Support/Blender/5.3/scripts/addons`
-- Linux: `~/.config/blender/5.3/scripts/addons`
+| System | Addons folder |
+|---|---|
+| Windows | `%APPDATA%\Blender Foundation\Blender\5.3\scripts\addons` |
+| macOS | `~/Library/Application Support/Blender/5.3/scripts/addons` |
+| Linux | `~/.config/blender/5.3/scripts/addons` |
 
 Then enable **SAM3 Splat Segmentation** in Edit > Preferences > Add-ons.
 
-If you download the ZIP from GitHub instead, unpack it and rename the folder to `splat_sam3_seg`
-before copying it in; the `-main` suffix GitHub adds is not a valid Python module name.
+Instead of cloning, you can download the release ZIP from the
+[Releases page](https://github.com/chrisrogers3d/sam3_3d_blender53_splat/releases/latest)
+and install it with Edit > Preferences > Add-ons > Install from Disk.
 
-## Use
+If you download the ZIP from GitHub instead, unpack it and rename the folder to
+`splat_sam3_seg` before copying it in. The `-main` suffix GitHub adds is not a valid Python
+module name.
 
-1. Select the splat. Open the viewport sidebar (N), then the **SAM3 Splat** tab.
-2. **+** adds a segment. Pick **Points** or **Text**.
-   - Points: **Click Points**, then LMB adds a positive point and Ctrl+LMB a negative one.
-     Backspace undoes the last point. RMB, Esc or Enter finishes. You can still navigate while
-     clicking. Each click snaps to the front-most splat under the cursor.
-   - Text: type a prompt. Comma-separate synonyms (`bucket, shovel`).
-3. **Segment Splat**. It runs in the background and shows progress in the panel and status bar.
-   Esc cancels.
-4. **Result**: a coloured overlay per segment. **Select Segment** sets the edit-mode selection.
-   **Extract** moves segments into new point cloud objects with all attributes. Choose
-   **Active** or **All** segments, and **Whole** or **Per Instance** (one object per connected
-   piece, e.g. every figure of a `nutcracker` text segment). **Keep in Original** copies
-   instead of moving. The button's label says what it will do.
-5. **Spatial Cleanup / Split Instances** (Result panel) post-process the vote. Change the settings
-   and press **Re-apply Cleanup**; this takes about 1 s and doesn't re-run SAM.
+Setting this up with an AI coding agent? Point it at [INSTALL.md](INSTALL.md), which has
+the same steps with a check after each one.
 
-The result is stored on the point cloud as `sam3_label` (INT, -1 = none), `sam3_conf` (FLOAT) and
-`sam3_instance` (INT, per segment, largest piece = 0). The raw vote is kept in the hidden
-attributes `.sam3_raw` (-2 = outside the crop) and `.sam3_seen`, with the run's segment names, modes
-and seed clicks in the object property `sam3_run`.
+### First segment
 
-Segments compete for splats. A clicked (Points) segment beats a Text segment wherever both pass
-the vote, so a broad `nutcracker` text segment and a clicked figure can run together. Between
-two segments of the same kind the higher vote wins.
+1. Select the splat. Open the sidebar (N) and the **SAM3 Splat** tab.
+2. Under **Segments**, press **+**, choose **Text** and type a prompt in **Positive**.
+3. Press **Segment Splat**. Progress shows in the panel; Esc in the viewport cancels.
+4. The segment appears as a coloured overlay. Under **Extract**, press the button to move
+   it into its own object.
 
-**Clicks define the object's region.** With 3 or more positive clicks, a Points segment gets a
-padded box around them (**Zoom to Clicks**, Settings > Views):
-- its SAM views render only the splats inside that box, so the object fills the image and
-  things in front of the box no longer hide it;
-- if the result presses against a face of the box, that face moves out and the segment runs
-  again (up to 3 times), so clicks bunched in one spot still work, at the cost of time;
-- the segment cannot hold splats outside the final box (**Bound by Clicks**).
+To check the connection first, press the button next to the server address under
+Settings > ComfyUI.
 
-Spread the clicks over the whole object. Clicks on one part (only the head) select that part.
+<!-- MEDIA: docs/media/panel.png
+     Screenshot of the whole panel with Segments, Refine Result and Extract open. -->
 
-**Locators.** **Add Locators + Boxes** makes, per segment or instance, an Empty at the
-opacity-weighted centre and a cube Empty fitted to the middle 98% of the splats, turned about Z
-to the footprint. They go in the `SAM3 Locators` collection. With **Locator + Box** on, Extract
-parents each new object to its locator. A box Empty also works as the crop's **Box Object**.
+## Workflows
 
-## How it works (`core.py`)
+### A vehicle out of a site scan
 
-1. **Crop:** Auto (percentile, drops floaters), a box object, or the edit-mode selection.
-2. **Render:** an orbit of orthographic views. Each splat is an isotropic Gaussian, sigma taken
-   from the geometric mean of its two largest scale axes. Splats are composited front to back in
-   depth slices with `bincount`, which takes about 4 s for each 1k view of ~1M splats. Each view
-   keeps a per-splat pixel map and a visibility flag: is the splat at or in front of the depth
-   where the pixel reaches 50% opacity, plus a tolerance?
-3. **SAM3:** every view goes through `SAM3_Detect`. Text segments pass the prompt as conditioning
-   (up to 100 objects per prompt; write `chair:5` to set the limit yourself). Point segments
-   project the clicked splats into every view where they are visible and pass them as point
-   prompts. Other segments' clicks act as negative points.
-4. **Vote:** for each label, the fraction of the views where a splat is visible that also mask it.
-   A splat needs at least `Min Vote` of those views and at least `Min Views` views in total.
-5. **Propagate** (points only): for views where no click was visible, prompt again with points
-   already voted into the segment, then vote again.
-6. **Cleanup** (`cleanup.py`, sparse voxel grid). Each segment is cleaned on its own grid: the
-   voxel is 2.5% of the size of the segment's typical object, kept between the sizes that hold 2
-   and 60 splats per voxel. So the result doesn't depend on how much of the scene the crop
-   covers. (**Voxel Size From** > *Crop* gives the older single grid at 1% of the crop.) Each splat is
-   *labelled*, *background* (seen in enough views, or seen at all and never masked) or *unknown*.
-   - Fill: unknown splats take a label when most of their 3×3×3 voxel neighbourhood has it. Two
-     steps by default, which fills hidden interiors without spreading over unseen walls.
-   - Smooth: a judged splat flips when 70% of its neighbourhood is another class.
-   - Islands: point segments keep only the connected pieces holding their clicks; text segments
-     drop pieces under 5% of their largest.
-   - Contested: a splat that two clicked segments both claim (votes within 0.3) goes to the one
-     whose clicks are nearer, measured through labelled voxels.
-   - Instances: connected pieces on a finer grid whose voxels hold about 4 splats on average,
-     so it follows the segment's own splat spacing; fragments join the nearest piece.
+1. **Text first.** A Text segment with `excavator` gets most of the machine.
+2. **Add what it missed.** Press **Helper Clicks** and click the parts left out (boom, cab).
+   Each click adds the part it hits.
+3. **Remove what it should not have.** Ctrl+click on the ground shadow or anything else
+   that came along. Run **Segment Splat** again.
+4. **Pick up the strays.** Under **Refine Result**, turn on **Include Strays** and press
+   **Re-apply Cleanup**. This adds the faint splats sitting among the machine's own and the
+   ones shut inside it, such as the seat in a closed cab. Without it, a ghost of the vehicle
+   stays behind when you move it.
+5. **Anything still left** is a hand edit: see [Edit Results](#edit-results).
+6. **Extract.** The vehicle is now its own object with a locator at its centre.
 
-   On the nutcracker shelf this takes about 3 s for 950k splats. The clicked figure lost its
-   specks and gained 4k filled splats. "nutcracker" split into 20 figures; a few figures that
-   touch stay merged.
+The ground under the vehicle was never captured, so a hole stays where it stood. Filling it
+is the next piece of work (see [Limits](#limits-and-what-is-next)).
 
-**Orbit Arc** < 360 spreads the views around the viewport's current direction. Use it for
-captures shot from one side, because views from behind are mostly haze.
+[Watch the 40 second demo](https://chrisrogers3d.graphics/sam3_splat/excavator_speed_run_v3.webm)
 
-`core.py`, `comfy.py` and `pngio.py` don't import bpy, so they can be scripted outside Blender.
-The renders and masks of each run go in the work dir (default: Blender temp `splat_sam3/<object>/<time>`).
+### Many of the same thing
+
+![Blender viewport with 23 trucks in a splat scan of a mine site highlighted in yellow by a text prompt](https://chrisrogers3d.graphics/sam3_splat/truck.jpg)
+
+![The truck instances extracted from the scan as separate objects](https://chrisrogers3d.graphics/sam3_splat/truck_chopped.jpg)
+
+A Text segment finds every match, up to 100 per prompt. With **Split Instances** on (the
+default), each connected piece gets its own number. In **Extract**, choose **Per Instance**
+to get one object per piece; the button says how many it will make. Objects that touch can
+stay merged; lower **Instance Density** under Refine Result to separate them.
+
+### One object in clutter
+
+![Nutcracker crowns and hats segmented out of a splat scan in Blender](https://chrisrogers3d.graphics/sam3_splat/crowns.jpg)
+
+Text alone struggles when the object is small in the scene or tangled with its
+surroundings. Use the tools in sequence:
+
+1. A **Points** segment with clicks spread over the whole object. With 3 or more clicks the
+   addon zooms its views to the clicked region, so a small object fills the image.
+2. **Extract** it. It will bring some of its surroundings along.
+3. On the extracted object, a Text segment for the clutter: **Positive** `leaves`,
+   **Negative** `bicycle`. The negative prompt protects the parts of the object that look
+   like clutter to SAM (spokes, brake discs). Extract the clutter and delete it.
+
+   ![A mountain bike among fallen leaves, with the leaves outlined by the text prompt](https://chrisrogers3d.graphics/sam3_splat/bike1.jpg)
+
+![The leaf-covered ground with two bare patches where the bike stood, and the clicked points](https://chrisrogers3d.graphics/sam3_splat/hole_bike.jpg)
+
+### Several segments, one at a time
+
+When one segment is right and another needs work, press the padlock next to the good
+segment's name (**Keep Result**). Segment Splat then skips it, and neither a new run nor
+Re-apply Cleanup changes its splats.
+
+## The panel
+
+Every section except the top lines folds away.
+
+### Segments
+
+Each entry in the list is a **segment prompt**; the segment is what it produces.
+
+| Control | What it does |
+|---|---|
+| **+** / **-** | Add or remove a segment prompt |
+| Colour, name, padlock | Overlay colour, name of the extracted object, Keep Result |
+| **Points** / **Text** | How the prompt is given |
+| **Positive** | Text prompt. Separate synonyms with commas (`bucket, shovel`). `chair:5` limits the number of objects found |
+| **Negative** | Text for things that must not end up in the segment. SAM3 itself takes only a positive prompt; the addon runs the negative text as a second prompt and cuts its mask out |
+| **Click Points** / **Helper Clicks** | LMB adds a positive point, Ctrl+LMB a negative one, Backspace undoes the last. RMB, Esc or Enter finishes. You can navigate while clicking |
+| **Segment Splat** | Run every prompt that is not kept |
+
+When several segments want the same splat, a Points segment beats a Text segment, and
+between two of the same kind the stronger vote wins.
+
+For a Points segment, the clicks also define where the object is. Spread them over the
+whole object: clicks on the head alone select the head.
+
+### Stats
+
+What the last run did, one line per item, and **Open Work Folder** for the views and masks
+SAM saw. Look there first when a result is odd.
+
+### Refine Result
+
+These settings work on the stored vote. Change them and press **Re-apply Cleanup**; it
+takes about a second and does not run SAM again.
+
+- **Spatial Cleanup** fills splats no view could see from their neighbours, smooths
+  speckle and drops small separate pieces.
+- **Include Strays** (per segment, off by default) is described in the vehicle workflow.
+  **Enclosure** sets how surrounded a splat must be: lower takes more (open cabs,
+  undersides). **Show Strays** draws what was added, white for faint and magenta for
+  enclosed.
+- **Split Instances** numbers the connected pieces of each segment.
+
+### Edit Results
+
+For what the automatic steps miss.
+
+- **Show Click Hull** draws the convex hull of the active segment's positive clicks (4 or
+  more). **Select Inside** selects the splats in it. Clicks on the outer corners of a cab
+  make a hull that holds everything inside the cab.
+- **Select Segment** puts the segment in the edit-mode selection.
+- **Add Selection** / **Remove Selection** force the selected splats into or out of the
+  active segment. Select by any means in Edit Mode first. Hand edits survive Re-apply
+  Cleanup.
+
+### Extract
+
+| Control | What it does |
+|---|---|
+| **Active** / **All** | The segment selected in the list, or every segment |
+| **Whole** / **Per Instance** | One object per segment, or one per connected piece |
+| **Keep in Original** | Copy instead of move |
+| **Locator + Box** | Parent each new object to an Empty at its centre, with a fitted box Empty |
+| **Add Locators + Boxes** | Make the locators and boxes without extracting |
+| **Clear Result** | Remove the result from the splat |
+
+The main button's label says what it will do. Locators sit at the opacity-weighted centre;
+boxes fit the middle 98% of the splats and are turned about Z to the footprint. They go in
+the `SAM3 Locators` collection. A box Empty also works as the crop's **Box Object**.
+
+### Display and Settings
+
+**Display** toggles the prompt points and the result overlay. **Settings** holds the
+ComfyUI connection, the crop, the views and the SAM3 thresholds. The ones worth knowing:
+
+- **Text Confidence** (0.2). Raise it when a text prompt takes too much.
+- **Min Opacity** (0.02). Fainter splats are left out of segmentation. Include Strays
+  brings them back per segment.
+- **Orbit Arc**. Below 360 the views spread around the viewport's current direction. Use
+  it for captures shot from one side, where views from behind are mostly haze.
+- **Crop**. Auto drops far floaters; Box Object or Selection limits the run to part of
+  the scene.
+
+**Zoom to Click** (top of the panel) frames the view on the splat you click. Its hotkey is
+set in the addon's preferences. The **i** in the panel's title bar shows the version, links
+and **Reload Local Addon** for trying code changes without restarting Blender.
+
+## If something goes wrong
+
+| Symptom | Try |
+|---|---|
+| Run fails at once | ComfyUI is not running or not at the address under Settings > ComfyUI |
+| Text finds nothing | Lower Text Confidence, try a synonym, or use clicks |
+| Text takes too much | Raise Text Confidence, add a Negative prompt or negative clicks |
+| Small object is missed | Use a Points segment with 3 or more clicks, or crop to a box |
+| Thin parts merge into solid shapes | The object is too small in the views: crop tighter |
+| Ghost left after moving an object | Include Strays, then hand edits |
+| Touching objects count as one instance | Lower Instance Density |
+
+## What is stored on the splat
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `sam3_label` | INT | Segment index, -1 = none |
+| `sam3_conf` | FLOAT | Share of views that agreed |
+| `sam3_instance` | INT | Piece number within the segment, largest = 0 |
+
+Hidden attributes keep what Re-apply Cleanup needs: `.sam3_raw` (the vote before cleanup,
+-2 = outside the crop), `.sam3_seen`, `.sam3_stray`, `.sam3_manual` (hand edits) and
+`.sam3_lock` (kept segments). The run's segment names, modes and clicks are in the object
+property `sam3_run`.
+
+## How it works
+
+1. **Crop.** Auto (percentile, drops floaters), a box object, or the edit-mode selection.
+2. **Render.** An orbit of orthographic views, rendered by the addon itself in numpy. Each
+   splat is drawn as a round Gaussian and composited front to back, about 4 s per 1k view
+   of 1M splats. Each view records which pixel every splat lands on and whether it is
+   visible there.
+3. **SAM3.** Every view goes through ComfyUI's `SAM3_Detect`. Text segments pass the
+   prompt; Points segments project the clicked splats into each view where they are
+   visible. Other segments' clicks act as negative points.
+4. **Vote.** A splat gets a label when enough of the views that see it also mask it
+   (**Min Vote**, **Min Views**).
+5. **Propagate** (points only). Views where no click was visible are prompted again with
+   splats already voted in.
+6. **Cleanup** on a sparse voxel grid sized per segment, so the result does not depend on
+   how much of the scene the crop covers:
+   - Fill: unseen splats take the label most of their 3×3×3 voxel neighbourhood has.
+   - Smooth: a splat flips when 70% of its neighbourhood is another class.
+   - Islands: Points segments keep the pieces holding their clicks; Text segments drop
+     pieces under 5% of their largest.
+   - Contested: a splat two clicked segments both claim goes to the one whose clicks are
+     nearer, measured through labelled voxels.
+   - Strays (optional): faint splats join when their judged neighbours are mostly the
+     segment; unjudged splats join when rays in 26 directions mostly hit the segment.
+   - Instances: connected pieces on a finer grid.
+
+**Zoom to Clicks.** A Points segment with 3 or more positive clicks gets a padded box
+around them. Its views render only the splats in that box, so things in front no longer
+hide the object. If the result presses against a face of the box, the box grows and the
+segment runs again (up to 3 times). The segment cannot hold splats outside the final box.
+
+`core.py`, `comfy.py` and `pngio.py` do not import `bpy` and can be scripted outside
+Blender.
+
+## Limits and what is next
+
+- **The hole.** Moving an object out leaves the ground it stood on empty, and dark splats
+  from under a vehicle can stay behind. Cleaning those up and filling the ground is the
+  next research step; the plan is in [FEATURE_NOTES.md](FEATURE_NOTES.md).
+- **Touching objects** of the same kind can come out as one instance.
+- **Per-view prompting.** Each view is prompted on its own, so a prompt that is ambiguous
+  in some views gives a soft vote there. The cleanup settles most of it.
+- **Speed** depends on the number of views, the resolution and the number of prompts.
+
+Measured results on real scenes, including what failed, are in
+[TEST_RESULTS.md](TEST_RESULTS.md).
+
+## Older ComfyUI setups
+
+Settings > ComfyUI > **SAM3 Nodes** > *ComfyUI-SAM3* switches to the custom nodes
+[ComfyUI-SAM3](https://github.com/PozzettiAndrea/ComfyUI-SAM3) and
+[sam3_3d_blender](https://github.com/chrisrogers3d/sam3_3d_blender) (for
+`BlenderSAM3SaveMask`), with the checkpoint at `ComfyUI/models/sam3/sam3.pt`.
+
+## Credits
+
+By Chris Rogers and Claude. [chrisrogers3d.graphics](https://chrisrogers3d.graphics)
+
+Segmentation by [SAM 3](https://github.com/facebookresearch/sam3) from Meta
+([project page](https://ai.meta.com/sam3/)), run through
+[ComfyUI](https://github.com/comfyanonymous/ComfyUI). MIT license, see [LICENSE](LICENSE).
