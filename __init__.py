@@ -2,7 +2,7 @@ bl_info = {
     "name": "SAM3 Splat Segmentation",
     "author": "Chris Rogers and Claude",
     "version": (0, 3, 0),
-    "blender": (5, 0, 0),
+    "blender": (5, 3, 0),
     "location": "3D Viewport > Sidebar > SAM3 Splat",
     "description": "Segment Gaussian splat point clouds with SAM3 (via ComfyUI) from text or clicked points",
     "category": "Object",
