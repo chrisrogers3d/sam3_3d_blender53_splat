@@ -146,12 +146,17 @@ try them on are under [Example files](#example-files).
    Each click adds the part it hits.
 3. **Remove what it should not have.** Ctrl+click on the ground shadow or anything else
    that came along. Run **Segment Splat** again.
-4. **Pick up the strays.** Under **Refine Result**, turn on **Include Strays** and press
-   **Re-apply Cleanup**. This adds the faint splats sitting among the machine's own and the
-   ones shut inside it, such as the seat in a closed cab. Without it, a ghost of the vehicle
-   stays behind when you move it.
-5. **Anything still left** is a hand edit: see [Edit Results](#edit-results).
-6. **Extract.** The vehicle is now its own object with a locator at its centre.
+4. **Pick up the interior with the click hull.** SAM only sees surfaces, so the splats shut
+   inside the machine, such as the seat in a closed cab, are not in the result. Left
+   behind, they show as a ghost of the vehicle when you move it. After the solve, add
+   positive clicks on the outer corners of the part that holds them (4 or more). Under
+   **Edit Results**, turn on **Show Click Hull** to see the convex hull of those clicks,
+   press **Select Inside**, then **Add Selection**. Everything inside the hull joins the
+   segment, without running SAM again.
+5. **Extract.** The vehicle is now its own object with a locator at its centre.
+
+**Include Strays** under [Refine Result](#refine-result) tries to find the interior splats
+automatically. The click hull is what was used for the examples here.
 
 The ground under the vehicle was never captured, so a hole stays where it stood. Filling it
 is the next piece of work (see [Limits](#limits-and-what-is-next)).
@@ -246,7 +251,8 @@ takes about a second and does not run SAM again.
 
 - **Spatial Cleanup** fills splats no view could see from their neighbours, smooths
   speckle and drops small separate pieces.
-- **Include Strays** (per segment, off by default) is described in the vehicle workflow.
+- **Include Strays** (per segment, off by default) adds the faint splats sitting among
+  the segment's own and the ones shut inside it, such as the seat in a closed cab.
   **Enclosure** sets how surrounded a splat must be: lower takes more (open cabs,
   undersides). **Show Strays** draws what was added, white for faint and magenta for
   enclosed.
@@ -305,7 +311,7 @@ and **Reload Local Addon** for trying code changes without restarting Blender.
 | Text takes too much | Raise Text Confidence, add a Negative prompt or negative clicks |
 | Small object is missed | Use a Points segment with 3 or more clicks, or crop to a box |
 | Thin parts merge into solid shapes | The object is too small in the views: crop tighter |
-| Ghost left after moving an object | Include Strays, then hand edits |
+| Ghost left after moving an object | Click hull: Select Inside, then Add Selection. Or Include Strays |
 | Touching objects count as one instance | Lower Instance Density |
 
 ## What is stored on the splat
