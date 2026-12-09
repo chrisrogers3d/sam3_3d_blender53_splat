@@ -1043,9 +1043,11 @@ from this splat, or on the selected ones"""
 
 
 def lights_targets(context):
-    """Selected point clouds, or every point cloud in the scene when none is selected."""
-    sel = [o for o in context.selected_objects if o.type == "POINTCLOUD"]
-    return sel or [o for o in context.scene.objects if o.type == "POINTCLOUD"]
+    """Selected splats, or every splat in the scene when none is selected."""
+    def is_splat(o):
+        return o.type == "POINTCLOUD" and "radiance:base" in o.data.attributes
+    sel = [o for o in context.selected_objects if is_splat(o)]
+    return sel or [o for o in context.scene.objects if is_splat(o)]
 
 
 def lights_on(obj):
