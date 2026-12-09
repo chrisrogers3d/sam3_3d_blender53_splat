@@ -2,7 +2,7 @@ import json
 
 import bpy
 
-from .ops import STATUS, fmt_elapsed, stat_lines
+from .ops import STATUS, fmt_elapsed, removed_objects, stat_lines
 
 
 class SPLATSAM_UL_segments(bpy.types.UIList):
@@ -233,10 +233,60 @@ class SPLATSAM_PT_hand(_Child, bpy.types.Panel):
         row.operator("splat_sam3.assign", text="Remove Selection", icon="REMOVE").remove = True
 
 
+class SPLATSAM_PT_fill(_Child, bpy.types.Panel):
+    bl_label = "Ground Fill (experimental)"
+    bl_icon = "MESH_GRID"
+    bl_order = 4
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        lay = self.layout
+        lay.use_property_split = False
+        obj = context.active_object
+        st = context.scene.splat_sam3
+        todo = removed_objects(context, obj)
+        col = lay.column()
+        box = col.box().column(align=True)
+        box.label(text=f"Repair ground in: {obj.name}", icon="POINTCLOUD_DATA")
+        if todo:
+            picked = any(o.select_get() for o in todo)
+            box.label(text=f"Where this was removed{' (selected)' if picked else ''}:", icon="MOD_EXPLODE")
+            for o in todo[:6]:
+                box.label(text=o.name, icon="BLANK1")
+            if len(todo) > 6:
+                box.label(text=f"and {len(todo) - 6} more", icon="BLANK1")
+        else:
+            box.label(text="Nothing has been extracted from it yet.", icon="INFO")
+            box.label(text="Extract an object, or select one that was.", icon="BLANK1")
+        col.prop(st, "fill_margin")
+        row = col.row(align=True)
+        row.prop(st, "fill_shadow")
+        sub = row.row(align=True)
+        sub.enabled = st.fill_shadow
+        sub.prop(st, "fill_shadow_level", text="")
+        col.prop(st, "fill_recolor")
+        col.prop(st, "fill_keep_junk")
+        if len(todo) == 1:
+            text = f"Fill under {todo[0].name}"
+        elif todo:
+            text = f"Fill under {len(todo)} objects"
+        else:
+            text = "Fill Ground"
+        row = col.row()
+        row.scale_y = 1.4
+        row.enabled = bool(todo)
+        op = row.operator("splat_sam3.fill_ground", text=text, icon="MESH_GRID")
+        op.margin = st.fill_margin
+        op.shadow = st.fill_shadow
+        op.shadow_level = st.fill_shadow_level
+        op.recolor = st.fill_recolor
+        op.keep_junk = st.fill_keep_junk
+
+
 class SPLATSAM_PT_extract(_Child, bpy.types.Panel):
     bl_label = "Extract"
     bl_icon = "MOD_EXPLODE"
-    bl_order = 4
+    bl_order = 5
 
     def draw(self, context):
         lay = self.layout
@@ -293,7 +343,7 @@ class SPLATSAM_PT_extract(_Child, bpy.types.Panel):
 class SPLATSAM_PT_display(_Child, bpy.types.Panel):
     bl_label = "Display"
     bl_icon = "OVERLAY"
-    bl_order = 5
+    bl_order = 6
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -302,6 +352,7 @@ class SPLATSAM_PT_display(_Child, bpy.types.Panel):
         row = lay.row(align=True)
         row.prop(st, "show_prompts", toggle=True)
         row.prop(st, "show_result", toggle=True)
+        row.prop(st, "show_hull", text="Click Hull", toggle=True)
         row = lay.row(align=True)
         row.prop(st, "overlay_size")
         row.prop(st, "overlay_max", text="Max")
@@ -310,7 +361,7 @@ class SPLATSAM_PT_display(_Child, bpy.types.Panel):
 class SPLATSAM_PT_settings(_Child, bpy.types.Panel):
     bl_label = "Settings"
     bl_icon = "PREFERENCES"
-    bl_order = 6
+    bl_order = 7
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod
@@ -382,7 +433,7 @@ class SPLATSAM_PT_settings(_Child, bpy.types.Panel):
 
 
 classes = (SPLATSAM_UL_segments, SPLATSAM_UL_stats, SPLATSAM_PT_main, SPLATSAM_PT_segments, SPLATSAM_PT_stats,
-           SPLATSAM_PT_refine, SPLATSAM_PT_hand, SPLATSAM_PT_extract, SPLATSAM_PT_display,
+           SPLATSAM_PT_refine, SPLATSAM_PT_hand, SPLATSAM_PT_fill, SPLATSAM_PT_extract, SPLATSAM_PT_display,
            SPLATSAM_PT_settings)
 
 

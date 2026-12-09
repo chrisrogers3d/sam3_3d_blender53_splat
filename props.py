@@ -208,6 +208,19 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     extract_locator: BoolProperty(name="Locator + Box", default=True,
                                   description="Parent each new object to an Empty at its opacity-weighted "
                                               "centre, with a bounding box Empty")
+    fill_margin: FloatProperty(name="Margin", default=0.25, min=0.0, soft_max=1.0, unit="LENGTH",
+                               description="How far the repair reaches past the object's outline seen from above")
+    fill_shadow: BoolProperty(name="Replace Shadow", default=True,
+                              description="Grow the repair over dark ground next to the object (its baked shadow)")
+    fill_shadow_level: FloatProperty(name="Shadow Level", default=0.7, min=0.3, max=0.95, subtype="FACTOR",
+                                     description="Ground darker than this share of the surrounding brightness "
+                                                 "counts as shadow. Higher replaces more ground")
+    fill_recolor: FloatProperty(name="Match Brightness", default=0.85, min=0.0, max=1.0, subtype="FACTOR",
+                                description="How strongly each copied patch is brightened or darkened to "
+                                            "match the ground expected at its new place")
+    fill_keep_junk: BoolProperty(name="Keep Leftovers", default=True,
+                                 description="Put the splats removed from above the ground into a hidden "
+                                             "object named after the extracted one, ending in _under")
 
 
 classes = (SPLATSAM_StatLine, SPLATSAM_Point, SPLATSAM_Segment, SPLATSAM_ObjectData, SPLATSAM_Settings)
