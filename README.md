@@ -20,7 +20,7 @@ Future possibilities:
   [Ground Fill (experimental)](#ground-fill-experimental). Todo: so far the fill has only
   been judged by eye in the color view; check its geometry with a simulated lidar or
   depth render
-- [x] Adding lights and shadows to a captured splat: the **Scene Lights (experimental)** button
+- [x] Adding lights and shadows to a captured splat: the [Scene Lights (experimental)](#scene-lights-experimental) button
   in the Display section lets the lights in the Blender scene shine on a splat and cast
   shadows on it, in EEVEE and Cycles. This is not true relighting: the sun and shadows from
   the capture stay baked into the colors, and the new light is added on top. Plans for
@@ -332,7 +332,9 @@ dark ground. Patterned ground such as leaves is untried.
 
 ### Display and Settings
 
-**Display** toggles the prompt points, the result overlay and the click hull. **Settings** holds the
+**Display** toggles the prompt points, the result overlay and the click hull. Under them,
+**Draw as** switches the active splat between **3D Gaussian Splat** and **Points**, which
+shows where the splat centers are. [Scene Lights](#scene-lights-experimental) is below. **Settings** holds the
 ComfyUI connection, the crop, the views and the SAM3 thresholds. The ones worth knowing:
 
 - **Text Confidence** (0.2). Raise it when a text prompt takes too much.
@@ -347,6 +349,56 @@ ComfyUI connection, the crop, the views and the SAM3 thresholds. The ones worth 
 set in the addon's preferences. The **i** in the panel's title bar shows the version, links
 and **Reload Local Addon** for trying code changes without restarting Blender.
 
+### Scene Lights (experimental)
+
+At the bottom of **Display**. Press **Scene Lights (experimental)** and the lights in the
+Blender scene shine on the splat and cast shadows on it, in EEVEE and Cycles. Press it again
+to go back to the splat as captured.
+
+![A splat of a race car with its engine cover raised, lit by one point light placed off to the side: most of the car is dark](https://chrisrogers3d.graphics/sam3_splat/scene_lights_car_a.jpg)
+
+![The same splat with the point light moved into the engine bay: the engine and the cover's struts are lit](https://chrisrogers3d.graphics/sam3_splat/scene_lights_car_b.jpg)
+
+![A truck yard splat in EEVEE lit by one point light above the ground: the truck bed is in shadow near its floor](https://chrisrogers3d.graphics/sam3_splat/scene_lights_trucks_a.jpg)
+
+![The same view with the light lowered to the ground: the shadow in the truck bed has moved up](https://chrisrogers3d.graphics/sam3_splat/scene_lights_trucks_b.jpg)
+
+In the truck yard the ground is drawn as **Points** and the trucks as splats.
+
+- It acts on the selected splats, or on every splat in the scene when none is selected.
+- **Amount** blends between the captured look (0) and scene lights only (1).
+- It shows in **Rendered** view, and the scene needs at least one light. With no light the
+  splats render black.
+- The splat stays a splat. Switching it off removes everything it added.
+
+This adds light; it does not remove any. The sun and shadows from the capture stay baked
+into the colors, so new shadows appear next to the old ones. It suits a headlight or work
+light, a change of mood, or a shadow from an object you add to the scene. The view-dependent
+color of the capture is not used while it is on. What it does underneath, and the plans for
+removing the captured light, are in [LIGHTING_NOTES.md](LIGHTING_NOTES.md).
+
+## Headless (no Blender)
+
+The same pipeline runs from the command line: Gaussian splat PLY files in, PLY files out.
+It suits batch and render-farm jobs. `segment` needs a running ComfyUI with SAM3, as the
+addon does; `fill` needs only Python and numpy. Run it from the folder above the addon:
+
+```
+python -m splat_sam3_seg.cli segment scene.ply --text excavator --fill --out-dir out
+python -m splat_sam3_seg.cli fill scene_rest.ply scene_excavator.ply --out scene_filled.ply
+```
+
+- `segment` writes the object, the scene without it, and with `--fill` the scene with the
+  ground repaired, plus a `result.json` with counts, timings and each object's center and
+  box.
+- `fill` is [Ground Fill](#ground-fill-experimental) on its own.
+- Input is the standard binary 3DGS PLY. Output files stay in the input's frame; `--up`
+  names the up axis (default `-y`, the usual frame of 3DGS training output).
+- One text prompt per run: no clicks or hand edits.
+- On a 2.5 million splat scene, `segment --fill` took about 70 seconds and `fill` about 10.
+
+Options, outputs and limits are in [HEADLESS.md](HEADLESS.md).
+
 ## If something goes wrong
 
 | Symptom | Try |
@@ -359,6 +411,7 @@ and **Reload Local Addon** for trying code changes without restarting Blender.
 | Ghost left after moving an object | Click hull: Select Inside, then Add Selection. Or Include Strays |
 | Dark hole where an extracted object stood | Ground Fill |
 | Touching objects count as one instance | Lower Instance Density |
+| Splats go black with Scene Lights on | Add a light to the scene and use Rendered view |
 
 ## What is stored on the splat
 
@@ -375,6 +428,9 @@ property `sam3_run`.
 
 Extracted objects carry the object property `sam3_removed_from` (the splat they were taken
 out of) and, once Ground Fill has run under them, `sam3_ground_filled`.
+
+While Scene Lights is on, a splat also has a `sam3_color` attribute (its base color) and
+the shared material `SAM3 Scene Lights`. Both are removed when it is switched off.
 
 ## How it works
 
