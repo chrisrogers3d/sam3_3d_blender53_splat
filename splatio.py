@@ -108,3 +108,34 @@ def remove_points(obj, mask, context):
     bpy.data.objects.remove(tmp)
     if old.users == 0:
         bpy.data.pointclouds.remove(old)
+
+
+def rebuild(obj, idx, context, edit=None):
+    """Replace obj.data with a copy made of rows idx (repeats allowed) of every point attribute,
+    hidden ones included. edit(name, values) may return changed values. Undoable, old data orphaned."""
+    import bpy
+    src = obj.data
+    pc = bpy.data.pointclouds.new(src.name)
+    pc.resize(len(idx))
+    if hasattr(src, "type"):
+        try:
+            pc.type = src.type
+        except (TypeError, AttributeError):
+            pass
+    for a in src.attributes:
+        if a.domain != "POINT":
+            continue
+        vals = read_attr(src, a.name)
+        if vals is None:
+            continue
+        v = vals[idx]
+        if edit is not None:
+            v = edit(a.name, v)
+        write_attr(pc, a.name, a.data_type, v)
+    for m in src.materials:
+        pc.materials.append(m)
+    name = src.name
+    obj.data = pc
+    if src.users == 0:
+        bpy.data.pointclouds.remove(src)
+        pc.name = name

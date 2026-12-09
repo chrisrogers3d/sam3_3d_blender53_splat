@@ -5,10 +5,10 @@ import time
 
 import bpy
 import numpy as np
-from bpy.props import BoolProperty, EnumProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty
 from mathutils import Vector
 
-from . import cleanup, comfy, core, draw, locators, splatio
+from . import cleanup, comfy, core, draw, groundfill, locators, splatio
 from .props import PALETTE
 
 STATUS = {"running": False, "picking": False, "focus": False, "msg": "", "frac": 0.0, "elapsed": 0.0, "last": ""}
@@ -902,6 +902,8 @@ class SPLATSAM_OT_extract(_PCOp, bpy.types.Operator):
 
         def take(mask, name):
             ob = splatio.extract(obj, mask, name, context)
+            if self.remove:
+                ob["sam3_removed_from"] = obj.name      # Fill Ground finds what was taken out by this
             if self.locator:
                 fit = locators.fit_box(wpos[mask], walpha[mask])
                 loc, _ = locators.make_locator(context, ob.name, fit)
@@ -931,6 +933,112 @@ class SPLATSAM_OT_extract(_PCOp, bpy.types.Operator):
                 splatio.write_attr(obj.data, "sam3_label", "INT", lab2)
             draw.invalidate()
         self.report({"INFO"}, f"Created {', '.join(made) or 'nothing'}")
+        return {"FINISHED"}
+
+
+def removed_objects(context, obj):
+    """Point cloud objects that were extracted out of obj and whose ground is not filled yet.
+    Selected point clouds (other than obj) win, so the user can choose."""
+    sel = [o for o in context.selected_objects if o.type == "POINTCLOUD" and o is not obj]
+    if sel:
+        return sel
+    out = []
+    for o in bpy.data.objects:
+        if o.type != "POINTCLOUD" or o is obj or o.name.endswith("_under") or o.get("sam3_ground_filled"):
+            continue
+        if o.get("sam3_removed_from") == obj.name or \
+                (o.get("sam3_removed_from") is None and o.name.startswith(obj.name + "_")):
+            out.append(o)
+    return out
+
+
+class SPLATSAM_OT_fill_ground(_NotPicking, bpy.types.Operator):
+    """Repair the ground where an extracted object stood: remove the leftover splats above and
+under it and cover the spot with ground splats copied from nearby. Works on the objects extracted
+from this splat, or on the selected ones"""
+    bl_idname = "splat_sam3.fill_ground"
+    bl_label = "Fill Ground"
+    bl_options = {"REGISTER", "UNDO"}
+
+    margin: FloatProperty(name="Margin", default=0.25, min=0.0, soft_max=1.0, unit="LENGTH",
+                          description="How far the repair reaches past the object's outline seen from above")
+    shadow: BoolProperty(name="Replace Shadow", default=True,
+                         description="Grow the repair over dark ground next to the object (its baked shadow)")
+    shadow_level: FloatProperty(name="Shadow Level", default=0.7, min=0.3, max=0.95,
+                                description="Ground darker than this share of the surrounding brightness "
+                                            "counts as shadow. Higher replaces more")
+    recolor: FloatProperty(name="Match Brightness", default=0.85, min=0.0, max=1.0, subtype="FACTOR",
+                           description="How strongly each copied patch is brightened or darkened to "
+                                       "match the ground expected at its new place")
+    keep_junk: BoolProperty(name="Keep Leftovers", default=True,
+                            description="Put the splats removed from above the ground into a hidden "
+                                        "object named after the extracted one, ending in _under")
+    seed: IntProperty(name="Seed", default=0, min=0, description="Change for a different choice of patches")
+
+    def execute(self, context):
+        obj = _pc(context)
+        if obj.mode != "OBJECT":
+            bpy.ops.object.mode_set(mode="OBJECT")
+        rems = removed_objects(context, obj)
+        if not rems:
+            self.report({"ERROR"}, "Nothing to fill under: extract an object first (Keep in Original off), "
+                                   "or select the extracted object together with this splat")
+            return {"CANCELLED"}
+        context.window.cursor_set("WAIT")
+        mw = np.array(obj.matrix_world, dtype=np.float64)
+        inv = np.linalg.inv(mw[:3, :3])
+        done, copied, junked, failed = [], 0, 0, []
+        try:
+            for rem in rems:
+                pos, col, alpha, _ = splatio.splat_arrays(obj)
+                # the raw positions put the extracted object back where it was captured, even if
+                # it has been moved since
+                rp = np.asarray(splatio.read_attr(rem.data, "position"), np.float64) @ mw[:3, :3].T + mw[:3, 3]
+                ra = splatio.splat_arrays(rem)[2]
+                try:
+                    r = groundfill.plan(pos, col.astype(np.float32) / 255.0, alpha, rp, ra, margin=self.margin,
+                                        shadow=self.shadow_level if self.shadow else 0.0, recolor=self.recolor,
+                                        seed=self.seed, log=lambda s: None)
+                except (RuntimeError, ValueError, IndexError) as e:
+                    failed.append(f"{rem.name}: {e}")
+                    continue
+                if self.keep_junk and r["junk"].any():
+                    jo = splatio.extract(obj, r["junk"], f"{rem.name}_under", context)
+                    jo.hide_set(True)
+                src, gain = r["src"], r["gain"]
+                k = len(src)
+                idx = np.r_[np.where(~r["drop"])[0], src]
+                local = ((r["new_pos"] - mw[:3, 3]) @ inv.T).astype(np.float32)
+
+                def edit(name, v, k=k, local=local, gain=gain):
+                    if k == 0:
+                        return v
+                    t = slice(len(v) - k, None)
+                    if name == "position":
+                        v[t] = local
+                    elif name == "radiance:base" and v.ndim == 2 and v.shape[1] >= 3:
+                        v[t, :3] = ((0.5 + core.SH_C0 * v[t, :3]) * gain - 0.5) / core.SH_C0
+                    elif name.startswith("radiance:sh_") and v.ndim == 2 and v.shape[1] == 3:
+                        v[t] = v[t] * gain
+                    elif name in ("sam3_label", "sam3_instance", ".sam3_raw", ".sam3_alt"):
+                        v[t] = -1                       # copies belong to no segment
+                    elif name in (".sam3_manual", ".selection", ".sam3_seen"):
+                        v[t] = 0
+                    return v
+
+                splatio.rebuild(obj, idx, context, edit)
+                rem["sam3_ground_filled"] = obj.name
+                done.append(rem.name)
+                copied += k
+                junked += int(r["junk"].sum())
+        finally:
+            context.window.cursor_set("DEFAULT")
+        draw.invalidate()
+        if not done:
+            self.report({"ERROR"}, "Could not fill: " + "; ".join(failed))
+            return {"CANCELLED"}
+        msg = f"Filled under {', '.join(done)}: {copied:,} ground splats copied, {junked:,} leftovers removed"
+        self.report({"WARNING"} if failed else {"INFO"}, msg + ("; failed: " + "; ".join(failed) if failed else ""))
         return {"FINISHED"}
 
 
@@ -971,7 +1079,7 @@ class SPLATSAM_OT_open_workdir(bpy.types.Operator):
 
 classes = (SPLATSAM_OT_segment_add, SPLATSAM_OT_segment_remove, SPLATSAM_OT_points_clear,
            SPLATSAM_OT_pick, SPLATSAM_OT_focus_click, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
-           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
+           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
 
 
 @bpy.app.handlers.persistent
