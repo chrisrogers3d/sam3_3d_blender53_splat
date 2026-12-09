@@ -52,22 +52,9 @@ is Meta AI's [SAM 3](https://ai.meta.com/sam3/).
 - **Scan cleanup for content.** Remove the bystander, the tripod or the car from a capture,
   or isolate the one object you scanned.
 
-## Examples
+[![An excavator in a splat scan of a construction site, highlighted orange by the text prompt "excavator" in the SAM3 Splat panel](https://chrisrogers3d.graphics/sam3_splat/speed_run_title.jpg)](https://chrisrogers3d.graphics/sam3_splat/excavator_speed_run_v3.mp4)
 
-<!-- MEDIA stills: three images per example in docs/media/, each about 1200 px wide, JPG.
-     Remove the comment markers around the table when the files are in the repo.
-
-| | Before | Prompt | After |
-|---|---|---|---|
-| **Bike in leaves** | ![](docs/media/bike_before.jpg) | ![](docs/media/bike_prompt.jpg) | ![](docs/media/bike_after.jpg) |
-| **Nutcrackers** | ![](docs/media/nutcracker_before.jpg) | ![](docs/media/nutcracker_prompt.jpg) | ![](docs/media/nutcracker_after.jpg) |
-| **Car museum** | ![](docs/media/museum_before.jpg) | ![](docs/media/museum_prompt.jpg) | ![](docs/media/museum_after.jpg) |
-
-     Under the table, one line per example saying what the prompt was (text and clicks),
-     and the credit and licence for each capture that is not your own. -->
-
-Worked examples with screenshots are under [Workflows](#workflows). The Blender files to
-try them on are under [Example files](#example-files).
+[Watch the 40 second demo](https://chrisrogers3d.graphics/sam3_splat/excavator_speed_run_v3.mp4)
 
 ## Quick start
 
@@ -128,6 +115,23 @@ Settings > ComfyUI.
 <!-- MEDIA: docs/media/panel.png
      Screenshot of the whole panel with Segments, Refine Result and Extract open. -->
 
+## Examples
+
+<!-- MEDIA stills: three images per example in docs/media/, each about 1200 px wide, JPG.
+     Remove the comment markers around the table when the files are in the repo.
+
+| | Before | Prompt | After |
+|---|---|---|---|
+| **Bike in leaves** | ![](docs/media/bike_before.jpg) | ![](docs/media/bike_prompt.jpg) | ![](docs/media/bike_after.jpg) |
+| **Nutcrackers** | ![](docs/media/nutcracker_before.jpg) | ![](docs/media/nutcracker_prompt.jpg) | ![](docs/media/nutcracker_after.jpg) |
+| **Car museum** | ![](docs/media/museum_before.jpg) | ![](docs/media/museum_prompt.jpg) | ![](docs/media/museum_after.jpg) |
+
+     Under the table, one line per example saying what the prompt was (text and clicks),
+     and the credit and licence for each capture that is not your own. -->
+
+Worked examples with screenshots are under [Workflows](#workflows). The Blender files to
+try them on are under [Example files](#example-files).
+
 ## Workflows
 
 ### A vehicle out of a site scan
@@ -146,8 +150,6 @@ Settings > ComfyUI.
 
 The ground under the vehicle was never captured, so a hole stays where it stood. Filling it
 is the next piece of work (see [Limits](#limits-and-what-is-next)).
-
-[Watch the 40 second demo](https://chrisrogers3d.graphics/sam3_splat/excavator_speed_run_v3.webm)
 
 ### Many of the same thing
 
