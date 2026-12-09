@@ -8,6 +8,18 @@ PALETTE = [(1.0, 0.6, 0.0), (0.0, 0.25, 1.0), (0.0, 0.8, 0.05), (1.0, 0.02, 0.02
            (0.45, 0.0, 1.0), (0.0, 0.7, 0.9), (1.0, 0.2, 0.0), (1.0, 0.0, 0.4)]
 
 
+LIGHTS_MAT = "SAM3 Scene Lights"
+LIGHTS_ATTR = "sam3_color"
+LIGHTS_NODE = "Scene Lights Amount"
+
+
+def _lights_amount(self, context):
+    mat = bpy.data.materials.get(LIGHTS_MAT)
+    node = mat.node_tree.nodes.get(LIGHTS_NODE) if mat and mat.node_tree else None
+    if node:
+        node.outputs[0].default_value = self.lights_amount
+
+
 def _redraw(self, context):
     for w in context.window_manager.windows:
         for a in w.screen.areas:
@@ -218,6 +230,10 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     fill_recolor: FloatProperty(name="Match Brightness", default=0.85, min=0.0, max=1.0, subtype="FACTOR",
                                 description="How strongly each copied patch is brightened or darkened to "
                                             "match the ground expected at its new place")
+    lights_amount: FloatProperty(name="Amount", default=1.0, min=0, max=1, subtype="FACTOR",
+                                  update=_lights_amount,
+                                  description="0 shows the splats as captured, 1 lights them only with the "
+                                              "lights in the scene")
     fill_keep_junk: BoolProperty(name="Keep Leftovers", default=True,
                                  description="Put the splats removed from above the ground into a hidden "
                                              "object named after the extracted one, ending in _under")

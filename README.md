@@ -20,6 +20,11 @@ Future possibilities:
   [Ground Fill (experimental)](#ground-fill-experimental). Todo: so far the fill has only
   been judged by eye in the color view; check its geometry with a simulated lidar or
   depth render
+- [x] Adding lights and shadows to a captured splat: the **Scene Lights (experimental)** button
+  in the Display section lets the lights in the Blender scene shine on a splat and cast
+  shadows on it, in EEVEE and Cycles. This is not true relighting: the sun and shadows from
+  the capture stay baked into the colors, and the new light is added on top. Plans for
+  removing the captured light are in [LIGHTING_NOTES.md](LIGHTING_NOTES.md)
 - [ ] Automating more of the interior removal (clicks have more spatial weight, so text could add
   clicks)
 - [ ] Partitioning objects (I tried particulate on the Timberjack)

@@ -2,7 +2,7 @@ import json
 
 import bpy
 
-from .ops import STATUS, fmt_elapsed, removed_objects, stat_lines
+from .ops import STATUS, fmt_elapsed, lights_on, lights_targets, removed_objects, stat_lines
 
 
 class SPLATSAM_UL_segments(bpy.types.UIList):
@@ -356,6 +356,17 @@ class SPLATSAM_PT_display(_Child, bpy.types.Panel):
         row = lay.row(align=True)
         row.prop(st, "overlay_size")
         row.prop(st, "overlay_max", text="Max")
+        obj = context.active_object
+        if obj and obj.type == "POINTCLOUD" and hasattr(obj.data, "type"):
+            lay.label(text="Draw %s as:" % obj.name)
+            lay.row(align=True).prop(obj.data, "type", expand=True)
+        targets = lights_targets(context)
+        on = bool(targets) and all(lights_on(o) for o in targets)
+        row = lay.row(align=True)
+        row.operator("splat_sam3.scene_lights", depress=on, icon="LIGHT")
+        sub = row.row(align=True)
+        sub.enabled = on
+        sub.prop(st, "lights_amount", slider=True)
 
 
 class SPLATSAM_PT_settings(_Child, bpy.types.Panel):
