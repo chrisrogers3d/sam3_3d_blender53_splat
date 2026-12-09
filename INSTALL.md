@@ -33,7 +33,7 @@ Work through the steps in order. Each has a check; do not go on until it passes.
 
 Create the folder if it does not exist. Then use one of these.
 
-**Release ZIP.** `splat_sam3_seg-<version>.zip` (for example `splat_sam3_seg-0.4.0.zip`)
+**Release ZIP.** `splat_sam3_seg-<version>.zip` (for example `splat_sam3_seg-0.5.0.zip`)
 is attached to the latest release at
 https://github.com/chrisrogers3d/sam3_3d_blender53_splat/releases/latest
 
