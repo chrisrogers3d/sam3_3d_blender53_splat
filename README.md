@@ -16,15 +16,17 @@ Main Features:
 
 Future possibilities:
 
-- Inpainting the hole in the ground after something has been removed (lots of papers about
-  this recently, a Blender brush tool)
-- Automating more of the interior removal (clicks have more spatial weight, so text could add
+- [x] Inpainting the hole in the ground after something has been removed: see
+  [Ground Fill (experimental)](#ground-fill-experimental). Todo: so far the fill has only
+  been judged by eye in the colour view; check its geometry with a simulated lidar or
+  depth render
+- [ ] Automating more of the interior removal (clicks have more spatial weight, so text could add
   clicks)
-- Partitioning objects (I tried particulate on the Timberjack)
-- Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable)
-- Segmented object to character (this experiment started as an auto-rigger)
-- Frontends for Unreal 5.9 (native splats), Omniverse, Houdini, HuggingFace
-- Wasm/WebGPU backend, React frontend for SuperSplat editor, ThreeJS, WebXR
+- [ ] Partitioning objects (I tried particulate on the Timberjack)
+- [ ] Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable)
+- [ ] Segmented object to character (this experiment started as an auto-rigger)
+- [ ] Frontends for Unreal 5.9 (native splats), Omniverse, Houdini, HuggingFace
+- [ ] Wasm/WebGPU backend, React frontend for SuperSplat editor, ThreeJS, WebXR
 
 **Claude says:**
 
@@ -154,12 +156,17 @@ try them on are under [Example files](#example-files).
    press **Select Inside**, then **Add Selection**. Everything inside the hull joins the
    segment, without running SAM again.
 5. **Extract.** The vehicle is now its own object with a locator at its centre.
+6. **Fill the ground.** The ground under the vehicle was never captured, so a dark hole
+   stays where it stood. With the scene splat active, open **Ground Fill (experimental)**
+   and press **Fill under ...**. It clears what is left above the ground and covers the
+   spot with ground copied from nearby. See [Ground Fill](#ground-fill-experimental).
 
 **Include Strays** under [Refine Result](#refine-result) tries to find the interior splats
 automatically. The click hull is what was used for the examples here.
 
-The ground under the vehicle was never captured, so a hole stays where it stood. Filling it
-is the next piece of work (see [Limits](#limits-and-what-is-next)).
+![The site scan after the excavator was extracted: a dark hole and a ghost of the machine where it stood](https://chrisrogers3d.graphics/sam3_splat/fill_before.jpg)
+
+![The same scan after Ground Fill: the spot is covered with ground copied from around it](https://chrisrogers3d.graphics/sam3_splat/fill_after.jpg)
 
 ### Many of the same thing
 
@@ -270,6 +277,38 @@ For what the automatic steps miss.
   active segment. Select by any means in Edit Mode first. Hand edits survive Re-apply
   Cleanup.
 
+### Ground Fill (experimental)
+
+Repairs the ground where an extracted object stood. It runs after **Extract** (with
+**Keep in Original** off) and uses no model: it copies real ground splats, so the fill
+looks like the ground around it from every angle. About 6 seconds on a 2 million splat
+scene.
+
+Make the scene splat the active object. The box at the top of the section names the splat
+that will be repaired and the extracted objects it will fill under. It finds them by
+itself; if you select extracted objects, only those are used. An object is filled once.
+
+What it does:
+
+1. Takes the outline of the extracted object seen from above, grown by the margin. The
+   object's captured position is used, so it works after the object has been moved.
+2. Measures the ground height around that outline and fills it in smoothly across it.
+3. Removes the scene splats left above the ground inside the outline.
+4. Covers the area with patches of ground copied from nearby, matched on colour and
+   blended into the rim. Scans often carry most of the ground's opacity in large splats
+   below the surface, so those are copied too.
+
+| Control | What it does |
+|---|---|
+| **Margin** | How far the repair reaches past the object's outline |
+| **Replace Shadow** | Also replace dark ground next to the object, which is its baked shadow. The level sets how dark counts: higher replaces more |
+| **Match Brightness** | How strongly each copied patch is brightened or darkened to fit its new place |
+| **Keep Leftovers** | Put the splats removed from above the ground in a hidden object ending in `_under`, instead of deleting them |
+
+Known limits: tested on one scene so far. Copies are not turned to match a slope, so steep
+ground will look wrong. Shadow detection is a brightness threshold and can take naturally
+dark ground. Patterned ground such as leaves is untried.
+
 ### Extract
 
 | Control | What it does |
@@ -287,7 +326,7 @@ the `SAM3 Locators` collection. A box Empty also works as the crop's **Box Objec
 
 ### Display and Settings
 
-**Display** toggles the prompt points and the result overlay. **Settings** holds the
+**Display** toggles the prompt points, the result overlay and the click hull. **Settings** holds the
 ComfyUI connection, the crop, the views and the SAM3 thresholds. The ones worth knowing:
 
 - **Text Confidence** (0.2). Raise it when a text prompt takes too much.
@@ -312,6 +351,7 @@ and **Reload Local Addon** for trying code changes without restarting Blender.
 | Small object is missed | Use a Points segment with 3 or more clicks, or crop to a box |
 | Thin parts merge into solid shapes | The object is too small in the views: crop tighter |
 | Ghost left after moving an object | Click hull: Select Inside, then Add Selection. Or Include Strays |
+| Dark hole where an extracted object stood | Ground Fill |
 | Touching objects count as one instance | Lower Instance Density |
 
 ## What is stored on the splat
@@ -326,6 +366,9 @@ Hidden attributes keep what Re-apply Cleanup needs: `.sam3_raw` (the vote before
 -2 = outside the crop), `.sam3_seen`, `.sam3_stray`, `.sam3_manual` (hand edits) and
 `.sam3_lock` (kept segments). The run's segment names, modes and clicks are in the object
 property `sam3_run`.
+
+Extracted objects carry the object property `sam3_removed_from` (the splat they were taken
+out of) and, once Ground Fill has run under them, `sam3_ground_filled`.
 
 ## How it works
 
@@ -364,8 +407,10 @@ Blender.
 ## Limits and what is next
 
 - **The hole.** Moving an object out leaves the ground it stood on empty, and dark splats
-  from under a vehicle can stay behind. Cleaning those up and filling the ground is the
-  next research step; the plan is in [FEATURE_NOTES.md](FEATURE_NOTES.md).
+  from under a vehicle can stay behind. [Ground Fill](#ground-fill-experimental) is a
+  first answer for flat and gently sloped ground. Steep or patterned ground, and deciding
+  which leftover splats belong to the vehicle, are still open; notes are in
+  [FEATURE_NOTES.md](FEATURE_NOTES.md).
 - **Touching objects** of the same kind can come out as one instance.
 - **Per-view prompting.** Each view is prompted on its own, so a prompt that is ambiguous
   in some views gives a soft vote there. The cleanup settles most of it.
