@@ -9,7 +9,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty
 from mathutils import Vector
 
 from . import cleanup, comfy, core, draw, groundfill, locators, splatio
-from .props import PALETTE
+from .props import PALETTE, LIGHTS_ATTR, LIGHTS_MAT, LIGHTS_NODE
 
 STATUS = {"running": False, "picking": False, "focus": False, "msg": "", "frac": 0.0, "elapsed": 0.0, "last": ""}
 FINISH_KEYS = "Right-click, Esc or Enter in the viewport"
@@ -1042,6 +1042,106 @@ from this splat, or on the selected ones"""
         return {"FINISHED"}
 
 
+def lights_targets(context):
+    """Selected point clouds, or every point cloud in the scene when none is selected."""
+    sel = [o for o in context.selected_objects if o.type == "POINTCLOUD"]
+    return sel or [o for o in context.scene.objects if o.type == "POINTCLOUD"]
+
+
+def lights_on(obj):
+    mat = bpy.data.materials.get(LIGHTS_MAT)
+    return mat is not None and any(m == mat for m in obj.data.materials)
+
+
+def _lights_material(amount):
+    """Captured color as emission, mixed with the same color lit by the scene's lights."""
+    mat = bpy.data.materials.get(LIGHTS_MAT)
+    if mat is not None and mat.node_tree and mat.node_tree.nodes.get(LIGHTS_NODE):
+        return mat
+    if mat is None:
+        mat = bpy.data.materials.new(LIGHTS_MAT)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    attr = nt.nodes.new("ShaderNodeAttribute")
+    attr.attribute_name = LIGHTS_ATTR
+    attr.location = (-500, 0)
+    emit = nt.nodes.new("ShaderNodeEmission")
+    emit.location = (-200, 120)
+    lit = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    lit.location = (-200, -40)
+    val = nt.nodes.new("ShaderNodeValue")
+    val.name = val.label = LIGHTS_NODE
+    val.location = (-200, 260)
+    val.outputs[0].default_value = amount
+    mix = nt.nodes.new("ShaderNodeMixShader")
+    mix.location = (60, 80)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    out.location = (280, 80)
+    nt.links.new(attr.outputs["Color"], emit.inputs["Color"])
+    nt.links.new(attr.outputs["Color"], lit.inputs["Color"])
+    nt.links.new(val.outputs[0], mix.inputs[0])
+    nt.links.new(emit.outputs[0], mix.inputs[1])
+    nt.links.new(lit.outputs[0], mix.inputs[2])
+    nt.links.new(mix.outputs[0], out.inputs["Surface"])
+    return mat
+
+
+class SPLATSAM_OT_scene_lights(bpy.types.Operator):
+    bl_idname = "splat_sam3.scene_lights"
+    bl_label = "Scene Lights (experimental)"
+    bl_description = ("Light the splats with the lights in the scene, so they also take shadows. Shows in "
+                      "Rendered view (EEVEE or Cycles). Acts on the selected splats, or on all of them when "
+                      "none is selected. The capture's own light stays baked into the colors. "
+                      "Press again to switch it off")
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        return bool(lights_targets(context)) and not STATUS["running"]
+
+    def execute(self, context):
+        targets = lights_targets(context)
+        turn_on = not all(lights_on(o) for o in targets)
+        if turn_on:
+            mat = _lights_material(context.scene.splat_sam3.lights_amount)
+            n = 0
+            for o in targets:
+                base = splatio.read_attr(o.data, "radiance:base")
+                if base is None:
+                    continue
+                col = np.ones((len(base), 4), np.float32)          # scene-linear, from the sRGB display color
+                col[:, :3] = np.clip(0.5 + core.SH_C0 * base[:, :3], 0, 1) ** 2.2
+                splatio.write_attr(o.data, LIGHTS_ATTR, "FLOAT_COLOR", col)
+                if not lights_on(o):
+                    o.data.materials.append(mat)
+                o.data.update_tag()
+                n += 1
+            if not n:
+                self.report({"WARNING"}, "No splat with a radiance:base attribute to light")
+                return {"CANCELLED"}
+            lights = any(o.type == "LIGHT" for o in context.scene.objects)
+            self.report({"INFO"} if lights else {"WARNING"},
+                        "Scene Lights on for %d object(s)%s" % (n, "" if lights else ". The scene has no lights: "
+                                                           "add one, or the splats render black"))
+        else:
+            mat = bpy.data.materials.get(LIGHTS_MAT)
+            for o in targets:
+                mats = o.data.materials
+                for i in reversed(range(len(mats))):
+                    if mats[i] == mat:
+                        mats.pop(index=i)
+                a = o.data.attributes.get(LIGHTS_ATTR)
+                if a is not None:
+                    o.data.attributes.remove(a)
+                o.data.update_tag()
+            if mat is not None and mat.users == 0:
+                bpy.data.materials.remove(mat)
+            self.report({"INFO"}, "Scene Lights off for %d object(s)" % len(targets))
+        _redraw_all(context)
+        return {"FINISHED"}
+
+
 class SPLATSAM_OT_clear_result(_PCOp, bpy.types.Operator):
     bl_idname = "splat_sam3.clear_result"
     bl_label = "Clear Result"
@@ -1079,7 +1179,7 @@ class SPLATSAM_OT_open_workdir(bpy.types.Operator):
 
 classes = (SPLATSAM_OT_segment_add, SPLATSAM_OT_segment_remove, SPLATSAM_OT_points_clear,
            SPLATSAM_OT_pick, SPLATSAM_OT_focus_click, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
-           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
+           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_scene_lights, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
 
 
 @bpy.app.handlers.persistent
