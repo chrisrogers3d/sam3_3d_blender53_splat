@@ -66,9 +66,8 @@ is Meta AI's [SAM 3](https://ai.meta.com/sam3/).
      Under the table, one line per example saying what the prompt was (text and clicks),
      and the credit and licence for each capture that is not your own. -->
 
-How each of these was done is under [Workflows](#workflows).
-
-
+Worked examples with screenshots are under [Workflows](#workflows). The Blender files to
+try them on are under [Example files](#example-files).
 
 ## Quick start
 
@@ -161,11 +160,9 @@ default), each connected piece gets its own number. In **Extract**, choose **Per
 to get one object per piece; the button says how many it will make. Objects that touch can
 stay merged; lower **Instance Density** under Refine Result to separate them.
 
-
 ![Nutcracker crowns and hats segmented out of a splat scan in Blender](https://chrisrogers3d.graphics/sam3_splat/crowns.jpg)
 
 ### One object in clutter
-
 
 Text alone struggles when the object is small in the scene or tangled with its
 surroundings. Use the tools in sequence:
@@ -187,7 +184,6 @@ When one segment is right and another needs work, press the padlock next to the 
 segment's name (**Keep Result**). Segment Splat then skips it, and neither a new run nor
 Re-apply Cleanup changes its splats.
 
-
 ### Example files
 
 Blender files with the segmented result, to open and try. All need Blender 5.3 or newer.
@@ -206,7 +202,6 @@ The splats belong to their authors. The first three are licensed
 segmentation results added; credit the author if you share renders or exports of them. The
 nutcracker scene is by the author of this addon and is under the MIT license, like this
 repository.
-
 
 ## The panel
 
