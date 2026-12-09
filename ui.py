@@ -352,6 +352,7 @@ class SPLATSAM_PT_display(_Child, bpy.types.Panel):
         row = lay.row(align=True)
         row.prop(st, "show_prompts", toggle=True)
         row.prop(st, "show_result", toggle=True)
+        row.prop(st, "show_hull", text="Click Hull", toggle=True)
         row = lay.row(align=True)
         row.prop(st, "overlay_size")
         row.prop(st, "overlay_max", text="Max")
