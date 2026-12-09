@@ -165,10 +165,6 @@ try them on are under [Example files](#example-files).
 **Include Strays** under [Refine Result](#refine-result) tries to find the interior splats
 automatically. The click hull is what was used for the examples here.
 
-![The site scan after the excavator was extracted: a dark hole and a ghost of the machine where it stood](https://chrisrogers3d.graphics/sam3_splat/fill_before.jpg)
-
-![The same scan after Ground Fill: the spot is covered with ground copied from around it](https://chrisrogers3d.graphics/sam3_splat/fill_after.jpg)
-
 ### Many of the same thing
 
 ![Blender viewport with 23 trucks in a splat scan of a mine site highlighted in yellow by a text prompt](https://chrisrogers3d.graphics/sam3_splat/truck.jpg)
@@ -284,6 +280,10 @@ Repairs the ground where an extracted object stood. It runs after **Extract** (w
 **Keep in Original** off) and uses no model: it copies real ground splats, so the fill
 looks like the ground around it from every angle. About 6 seconds on a 2 million splat
 scene.
+
+![The site scan after the excavator was extracted: a dark hole and a ghost of the machine where it stood](https://chrisrogers3d.graphics/sam3_splat/fill_before.jpg)
+
+![The same scan after Ground Fill: the spot is covered with ground copied from around it](https://chrisrogers3d.graphics/sam3_splat/fill_after.jpg)
 
 Make the scene splat the active object. The box at the top of the section names the splat
 that will be repaired and the extracted objects it will fill under. It finds them by
