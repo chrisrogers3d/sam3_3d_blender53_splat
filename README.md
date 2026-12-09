@@ -274,6 +274,21 @@ For what the automatic steps miss.
   active segment. Select by any means in Edit Mode first. Hand edits survive Re-apply
   Cleanup.
 
+### Extract
+
+| Control | What it does |
+|---|---|
+| **Active** / **All** | The segment selected in the list, or every segment |
+| **Whole** / **Per Instance** | One object per segment, or one per connected piece |
+| **Keep in Original** | Copy instead of move |
+| **Locator + Box** | Parent each new object to an Empty at its center, with a fitted box Empty |
+| **Add Locators + Boxes** | Make the locators and boxes without extracting |
+| **Clear Result** | Remove the result from the splat |
+
+The main button's label says what it will do. Locators sit at the opacity-weighted center;
+boxes fit the middle 98% of the splats and are turned about Z to the footprint. They go in
+the `SAM3 Locators` collection. A box Empty also works as the crop's **Box Object**.
+
 ### Ground Fill (experimental)
 
 Repairs the ground where an extracted object stood. It runs after **Extract** (with
@@ -309,21 +324,6 @@ What it does:
 Known limits: tested on one scene so far. Copies are not turned to match a slope, so steep
 ground will look wrong. Shadow detection is a brightness threshold and can take naturally
 dark ground. Patterned ground such as leaves is untried.
-
-### Extract
-
-| Control | What it does |
-|---|---|
-| **Active** / **All** | The segment selected in the list, or every segment |
-| **Whole** / **Per Instance** | One object per segment, or one per connected piece |
-| **Keep in Original** | Copy instead of move |
-| **Locator + Box** | Parent each new object to an Empty at its center, with a fitted box Empty |
-| **Add Locators + Boxes** | Make the locators and boxes without extracting |
-| **Clear Result** | Remove the result from the splat |
-
-The main button's label says what it will do. Locators sit at the opacity-weighted center;
-boxes fit the middle 98% of the splats and are turned about Z to the footprint. They go in
-the `SAM3 Locators` collection. A box Empty also works as the crop's **Box Object**.
 
 ### Display and Settings
 

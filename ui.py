@@ -236,7 +236,7 @@ class SPLATSAM_PT_hand(_Child, bpy.types.Panel):
 class SPLATSAM_PT_fill(_Child, bpy.types.Panel):
     bl_label = "Ground Fill (experimental)"
     bl_icon = "MESH_GRID"
-    bl_order = 4
+    bl_order = 5
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -286,7 +286,7 @@ class SPLATSAM_PT_fill(_Child, bpy.types.Panel):
 class SPLATSAM_PT_extract(_Child, bpy.types.Panel):
     bl_label = "Extract"
     bl_icon = "MOD_EXPLODE"
-    bl_order = 5
+    bl_order = 4
 
     def draw(self, context):
         lay = self.layout
