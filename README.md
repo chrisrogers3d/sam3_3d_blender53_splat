@@ -2,12 +2,17 @@
 
 **Chris says:**
 
-I was exploring ways to work with splats and adopted a previous tool I made to segment
+I was exploring ways to work with splats and adapted a previous tool I made to segment
 unstructured meshes, for generative characters, using Meta AI's SAM3 via ComfyUI (local or ComfyCloud could work). This
 version uses Blender 5.3+ as a UI/splat display and ComfyUI as the inference manager and SAM3.x + Numpy to do the work, so
 it's not dependent on Blender or Comfy, we could make an interface for Omniverse or Unreal.
 
 It seems useful, so I wanted to share.  Please let me know if it is.  MIT Licensed.
+
+Main Features:
+- segment by positive and negative text prompt or with just clicks on 3d splats
+- refine with positive and negative clicks in 3d space on splats
+- finish edit with convex hull from positive clicks
 
 Future possibilities:
 
