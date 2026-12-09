@@ -42,12 +42,12 @@ def param(name, default, lo, hi, desc):
     return next(s for s in gin.outputs if s.identifier == it.identifier)
 
 
-p_op = param("Min Opacity", 0.2, 0.0, 1.0, "Splats fainter than this are ignored for the surface and the colour")
+p_op = param("Min Opacity", 0.2, 0.0, 1.0, "Splats fainter than this are ignored for the surface and the color")
 p_rs = param("Radius Scale", 2.0, 0.1, 10.0, "Splat radius = this x the splat's footprint size")
 p_lo = param("Min Radius", 0.02, 0.0, 1.0, "Smallest radius; keep near the voxel size or small splats leave holes")
 p_hi = param("Max Radius", 0.08, 0.0, 5.0, "Largest radius, so big stray splats don't balloon")
 
-# 1. faint splats are dropped before the SDF, the bounds and the colour sampling
+# 1. faint splats are dropped before the SDF, the bounds and the color sampling
 L.new(p_op, cmp_.inputs[1])
 cmp_.label = "opacity < Min Opacity"
 for l in list(L):

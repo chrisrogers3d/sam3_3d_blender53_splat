@@ -72,7 +72,7 @@ class _PCOp:
 
 
 class _NotPicking(_PCOp):
-    """Greyed out while Click Points / Zoom to Click is active; the tooltip says how to finish."""
+    """Grayed out while Click Points / Zoom to Click is active; the tooltip says how to finish."""
     @classmethod
     def poll(cls, context):
         if STATUS["picking"]:
@@ -879,7 +879,7 @@ class SPLATSAM_OT_extract(_PCOp, bpy.types.Operator):
             return f"Move the splats of {what} into new point cloud objects{pieces}, taking them out of the original"
         return f"Copy the splats of {what} into new point cloud objects{pieces}, leaving the original untouched"
     locator: BoolProperty(name="Locator + Box", default=True,
-                          description="Parent each new object to an Empty at its opacity-weighted centre, "
+                          description="Parent each new object to an Empty at its opacity-weighted center, "
                                       "with a bounding box Empty")
     per_instance: BoolProperty(name="Per Instance", default=False, options={"SKIP_SAVE"},
                                description="One object per sam3_instance piece (small leftovers go to _rest)")

@@ -33,7 +33,7 @@ Work through the steps in order. Each has a check; do not go on until it passes.
 
 Create the folder if it does not exist. Then use one of these.
 
-**Release ZIP.** `splat_sam3_seg-<version>.zip` (for example `splat_sam3_seg-0.3.0.zip`)
+**Release ZIP.** `splat_sam3_seg-<version>.zip` (for example `splat_sam3_seg-0.4.0.zip`)
 is attached to the latest release at
 https://github.com/chrisrogers3d/sam3_3d_blender53_splat/releases/latest
 
@@ -118,7 +118,7 @@ print("sam3.1_multiplex_fp16.safetensors" in c.checkpoints())
 
 The addon works on a Gaussian splat that is a point cloud object with `radiance:base` and
 `scale` attributes. Select it, add a segment under **Segments**, choose **Text**, type a
-prompt and press **Segment Splat**. A coloured overlay on the splat means everything works.
+prompt and press **Segment Splat**. A colored overlay on the splat means everything works.
 The views and masks of the run are in the work folder (**Open Work Folder** under Stats).
 
 ## If a step fails

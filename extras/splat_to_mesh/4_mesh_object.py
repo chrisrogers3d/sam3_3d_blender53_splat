@@ -3,7 +3,7 @@
 A point cloud object only accepts Geometry Nodes modifiers. This makes a mesh object
 '<splat>_mesh' whose stack is:
   1. 'Splat Source'  - Object Info: pulls in the splat object's points
-  2. the splat's own node group (points -> SDF -> mesh, colour transfer)
+  2. the splat's own node group (points -> SDF -> mesh, color transfer)
   3. Decimate (collapse) down to TARGET_TRIS triangles
 and switches the node modifier off on the splat itself (it is kept, not deleted).
 Run with the splat object active. Re-runnable."""

@@ -70,19 +70,19 @@ def basis(az, el):
     return r, u, f
 
 
-def render_view(p, col, centre, az, el, res=1024, depth_tol=0.05, splat_px=1,
+def render_view(p, col, center, az, el, res=1024, depth_tol=0.05, splat_px=1,
                  scale=None, alpha=None, render_alpha=0.02, max_radius=4, surface=0.5, slices=32):
     """Orthographic Gaussian splat render with front-to-back alpha compositing.
 
     Each splat is an isotropic Gaussian (sigma from its largest scale axis, at least
     splat_px/2 px, footprint round(1.5 sigma) capped at max_radius px). Splats are binned into depth
     slices of equal count, composited slice by slice (front first) with bincount; inside a
-    slice the overlap is order-free (exact transmittance, opacity-weighted colour). A pixel's
+    slice the overlap is order-free (exact transmittance, opacity-weighted color). A pixel's
     surface depth is the opacity-weighted depth of the slice where accumulated opacity
-    crosses `surface`; a splat is visible if its centre is no deeper than that + depth_tol.
+    crosses `surface`; a splat is visible if its center is no deeper than that + depth_tol.
     Returns dict(img, pix, vis, w, h, az, el)."""
     r, u, f = basis(az, el)
-    q = p - centre
+    q = p - center
     x, y, z = q @ r, q @ u, (q @ f).astype(np.float32)
     hw = max(float(np.abs(x).max()), 1e-3) * 1.03
     hh = max(float(np.abs(y).max()), 1e-3) * 1.03
@@ -169,7 +169,7 @@ def png_bytes(img):
 
 
 def pixel_of(view, idx):
-    """(x, y) pixel centres of point indices in a view."""
+    """(x, y) pixel centers of point indices in a view."""
     p = view["pix"][idx]
     return np.stack([p % view["w"] + 0.5, p // view["w"] + 0.5], axis=1)
 
@@ -281,7 +281,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
             progress(msg, frac)
 
     n = len(pos)
-    centre = 0.5 * (pos.min(0) + pos.max(0))
+    center = 0.5 * (pos.min(0) + pos.max(0))
     size = float((pos.max(0) - pos.min(0)).max())
     vdefs = cfg["views"]
     wd = cfg["workdir"]
@@ -307,7 +307,7 @@ def run_pipeline(pos, col, segments, client, cfg, progress=None, cancel=None, sc
     def render(i):
         az, el, only, sub = specs[i]
         if sub is None:
-            v = render_view(pos, col, centre, az, el, cfg["res"], cfg["depth_tol"], cfg["splat_px"],
+            v = render_view(pos, col, center, az, el, cfg["res"], cfg["depth_tol"], cfg["splat_px"],
                             scale, alpha, cfg.get("render_alpha", 0.02))
         else:
             lo, hi = segments[only]["zoom"]

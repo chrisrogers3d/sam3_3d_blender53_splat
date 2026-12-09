@@ -18,7 +18,7 @@ Future possibilities:
 
 - [x] Inpainting the hole in the ground after something has been removed: see
   [Ground Fill (experimental)](#ground-fill-experimental). Todo: so far the fill has only
-  been judged by eye in the colour view; check its geometry with a simulated lidar or
+  been judged by eye in the color view; check its geometry with a simulated lidar or
   depth render
 - [ ] Automating more of the interior removal (clicks have more spatial weight, so text could add
   clicks)
@@ -67,7 +67,7 @@ is Meta AI's [SAM 3](https://ai.meta.com/sam3/).
 
 ### You need
 
-- Blender 5.3 and a splat imported as a point cloud object (it has `radiance:base` and
+- [Blender 5.3](https://www.blender.org/download/) and a splat imported as a point cloud object (it has `radiance:base` and
   `scale` attributes). The
   [SuperSplat Blender addon](https://github.com/playcanvas/supersplat-blender-extension)
   imports scenes from [superspl.at](https://superspl.at) in that form.
@@ -81,7 +81,18 @@ No ComfyUI custom nodes and no extra Python packages are needed.
 
 ### Install
 
-Clone the repo into Blender's addons folder under the name `splat_sam3_seg`:
+**From the release ZIP (easiest).** Download `splat_sam3_seg-<version>.zip` from the
+[Releases page](https://github.com/chrisrogers3d/sam3_3d_blender53_splat/releases/latest)
+and install it with Edit > Preferences > Add-ons > Install from Disk. That also enables the
+addon.
+
+Use that file, not the **Source code** ZIP on the same page or the green **Code > Download
+ZIP** button. Those unpack to a folder ending in `-main` or a version number, which is not a
+valid Python module name, so Blender cannot load it. If you have one of those, unpack it and
+rename the folder to `splat_sam3_seg` before copying it into the addons folder.
+
+**From a clone (to follow the latest code).** Clone the repo into Blender's addons folder
+under the name `splat_sam3_seg`:
 
 ```
 git clone https://github.com/chrisrogers3d/sam3_3d_blender53_splat.git splat_sam3_seg
@@ -95,16 +106,6 @@ git clone https://github.com/chrisrogers3d/sam3_3d_blender53_splat.git splat_sam
 
 Then enable **SAM3 Splat Segmentation** in Edit > Preferences > Add-ons.
 
-Instead of cloning, you can download `splat_sam3_seg-<version>.zip` from the
-[Releases page](https://github.com/chrisrogers3d/sam3_3d_blender53_splat/releases/latest)
-and install it with Edit > Preferences > Add-ons > Install from Disk. That also enables the
-addon.
-
-Use that file, not the **Source code** ZIP on the same page or the green **Code > Download
-ZIP** button. Those unpack to a folder ending in `-main` or a version number, which is not a
-valid Python module name, so Blender cannot load it. If you have one of those, unpack it and
-rename the folder to `splat_sam3_seg` before copying it into the addons folder.
-
 Setting this up with an AI coding agent? Point it at [INSTALL.md](INSTALL.md), which has
 the same steps with a check after each one.
 
@@ -113,7 +114,7 @@ the same steps with a check after each one.
 1. Select the splat. Open the sidebar (N) and the **SAM3 Splat** tab.
 2. Under **Segments**, press **+**, choose **Text** and type a prompt in **Positive**.
 3. Press **Segment Splat**. Progress shows in the panel; Esc in the viewport cancels.
-4. The segment appears as a coloured overlay. Under **Extract**, press the button to move
+4. The segment appears as a colored overlay. Under **Extract**, press the button to move
    it into its own object.
 
 To check the connection first, press the button next to the server address under
@@ -134,7 +135,7 @@ Settings > ComfyUI.
 | **Car museum** | ![](docs/media/museum_before.jpg) | ![](docs/media/museum_prompt.jpg) | ![](docs/media/museum_after.jpg) |
 
      Under the table, one line per example saying what the prompt was (text and clicks),
-     and the credit and licence for each capture that is not your own. -->
+     and the credit and license for each capture that is not your own. -->
 
 Worked examples with screenshots are under [Workflows](#workflows). The Blender files to
 try them on are under [Example files](#example-files).
@@ -155,7 +156,7 @@ try them on are under [Example files](#example-files).
    **Edit Results**, turn on **Show Click Hull** to see the convex hull of those clicks,
    press **Select Inside**, then **Add Selection**. Everything inside the hull joins the
    segment, without running SAM again.
-5. **Extract.** The vehicle is now its own object with a locator at its centre.
+5. **Extract.** The vehicle is now its own object with a locator at its center.
 6. **Fill the ground.** The ground under the vehicle was never captured, so a dark hole
    stays where it stood. With the scene splat active, open **Ground Fill (experimental)**
    and press **Fill under ...**. It clears what is left above the ground and covers the
@@ -233,7 +234,7 @@ Each entry in the list is a **segment prompt**; the segment is what it produces.
 | Control | What it does |
 |---|---|
 | **+** / **-** | Add or remove a segment prompt |
-| Colour, name, padlock | Overlay colour, name of the extracted object, Keep Result |
+| Color, name, padlock | Overlay color, name of the extracted object, Keep Result |
 | **Points** / **Text** | How the prompt is given |
 | **Positive** | Text prompt. Separate synonyms with commas (`bucket, shovel`). `chair:5` limits the number of objects found |
 | **Negative** | Text for things that must not end up in the segment. SAM3 itself takes only a positive prompt; the addon runs the negative text as a second prompt and cuts its mask out |
@@ -256,7 +257,7 @@ SAM saw. Look there first when a result is odd.
 These settings work on the stored vote. Change them and press **Re-apply Cleanup**; it
 takes about a second and does not run SAM again.
 
-- **Spatial Cleanup** fills splats no view could see from their neighbours, smooths
+- **Spatial Cleanup** fills splats no view could see from their neighbors, smooths
   speckle and drops small separate pieces.
 - **Include Strays** (per segment, off by default) adds the faint splats sitting among
   the segment's own and the ones shut inside it, such as the seat in a closed cab.
@@ -294,7 +295,7 @@ What it does:
    object's captured position is used, so it works after the object has been moved.
 2. Measures the ground height around that outline and fills it in smoothly across it.
 3. Removes the scene splats left above the ground inside the outline.
-4. Covers the area with patches of ground copied from nearby, matched on colour and
+4. Covers the area with patches of ground copied from nearby, matched on color and
    blended into the rim. Scans often carry most of the ground's opacity in large splats
    below the surface, so those are copied too.
 
@@ -316,11 +317,11 @@ dark ground. Patterned ground such as leaves is untried.
 | **Active** / **All** | The segment selected in the list, or every segment |
 | **Whole** / **Per Instance** | One object per segment, or one per connected piece |
 | **Keep in Original** | Copy instead of move |
-| **Locator + Box** | Parent each new object to an Empty at its centre, with a fitted box Empty |
+| **Locator + Box** | Parent each new object to an Empty at its center, with a fitted box Empty |
 | **Add Locators + Boxes** | Make the locators and boxes without extracting |
 | **Clear Result** | Remove the result from the splat |
 
-The main button's label says what it will do. Locators sit at the opacity-weighted centre;
+The main button's label says what it will do. Locators sit at the opacity-weighted center;
 boxes fit the middle 98% of the splats and are turned about Z to the footprint. They go in
 the `SAM3 Locators` collection. A box Empty also works as the crop's **Box Object**.
 
@@ -386,13 +387,13 @@ out of) and, once Ground Fill has run under them, `sam3_ground_filled`.
    splats already voted in.
 6. **Cleanup** on a sparse voxel grid sized per segment, so the result does not depend on
    how much of the scene the crop covers:
-   - Fill: unseen splats take the label most of their 3×3×3 voxel neighbourhood has.
-   - Smooth: a splat flips when 70% of its neighbourhood is another class.
+   - Fill: unseen splats take the label most of their 3×3×3 voxel neighborhood has.
+   - Smooth: a splat flips when 70% of its neighborhood is another class.
    - Islands: Points segments keep the pieces holding their clicks; Text segments drop
      pieces under 5% of their largest.
    - Contested: a splat two clicked segments both claim goes to the one whose clicks are
-     nearer, measured through labelled voxels.
-   - Strays (optional): faint splats join when their judged neighbours are mostly the
+     nearer, measured through labeled voxels.
+   - Strays (optional): faint splats join when their judged neighbors are mostly the
      segment; unjudged splats join when rays in 26 directions mostly hit the segment.
    - Instances: connected pieces on a finer grid.
 

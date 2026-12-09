@@ -1,4 +1,4 @@
-"""Add colour + alpha transfer (splat points -> SDF mesh) to the active object's geometry nodes."""
+"""Add color + alpha transfer (splat points -> SDF mesh) to the active object's geometry nodes."""
 import bpy
 import numpy as np
 
@@ -33,7 +33,7 @@ for n in [n for n in N if n.name.startswith("ST ")]:      # re-runnable
     N.remove(n)
 
 X = 420
-# source points: read colour data, drop near-transparent splats so they don't tint the surface
+# source points: read color data, drop near-transparent splats so they don't tint the surface
 attr = node("GeometryNodeInputNamedAttribute", "radiance:base", X - 260, -260, data_type="FLOAT_COLOR")
 sock(attr.inputs, "Name").default_value = "radiance:base"
 sep = node("FunctionNodeSeparateColor", "split dc + opacity", X - 60, -260)
@@ -45,7 +45,7 @@ dele = node("GeometryNodeDeleteGeometry", "drop faint splats", X + 340, -300, do
 L.new(pts_out, sock(dele.inputs, "Geometry"))
 L.new(cmp_.outputs[0], sock(dele.inputs, "Selection"))
 
-# colour = clamp(0.5 + 0.2820948 * dc), then sRGB -> linear
+# color = clamp(0.5 + 0.2820948 * dc), then sRGB -> linear
 comb = node("ShaderNodeCombineXYZ", "dc rgb", X + 140, -200)
 for i in range(3):
     L.new(sep.outputs[i], comb.inputs[i])
@@ -68,7 +68,7 @@ lin.inputs[1].default_value = (2.2, 2.2, 2.2)
 # nearest kept splat for every mesh vertex
 near = node("GeometryNodeSampleNearest", "nearest splat", X + 560, -340, domain="POINT")
 L.new(sock(dele.outputs, "Geometry"), sock(near.inputs, "Geometry"))
-s_col = node("GeometryNodeSampleIndex", "sample colour", X + 1260, -200, data_type="FLOAT_VECTOR", domain="POINT")
+s_col = node("GeometryNodeSampleIndex", "sample color", X + 1260, -200, data_type="FLOAT_VECTOR", domain="POINT")
 L.new(sock(dele.outputs, "Geometry"), sock(s_col.inputs, "Geometry"))
 L.new(lin.outputs[0], sock(s_col.inputs, "Value"))
 L.new(sock(near.outputs, "Index"), sock(s_col.inputs, "Index"))
@@ -77,7 +77,7 @@ L.new(sock(dele.outputs, "Geometry"), sock(s_a.inputs, "Geometry"))
 L.new(sep.outputs[3], sock(s_a.inputs, "Value"))
 L.new(sock(near.outputs, "Index"), sock(s_a.inputs, "Index"))
 
-# write on the mesh: Col (rgba colour attribute) and opacity (float)
+# write on the mesh: Col (rgba color attribute) and opacity (float)
 sepv = node("ShaderNodeSeparateXYZ", "rgb", X + 1440, -200)
 L.new(sock(s_col.outputs, "Value"), sepv.inputs[0])
 rgba = node("FunctionNodeCombineColor", "rgba", X + 1620, -200)

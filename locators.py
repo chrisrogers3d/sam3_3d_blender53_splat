@@ -17,7 +17,7 @@ def fit_box(pos, weight=None, trim=1.0):
     """Oriented (about world Z) bounding box of a point set.
 
     Returns dict: centre (3,) weighted centroid; yaw (rad, in (-pi/2, pi/2]) from a 2D PCA of XY;
-    box_centre (3,) world-space centre of the box; half (3,) half extents along the yaw-rotated
+    box_centre (3,) world-space center of the box; half (3,) half extents along the yaw-rotated
     axes (local X, local Y, world Z), from the trim / (100 - trim) percentiles.
     """
     pos = np.asarray(pos, np.float64).reshape(-1, 3)
@@ -31,15 +31,15 @@ def fit_box(pos, weight=None, trim=1.0):
         w = np.clip(np.asarray(weight, np.float64).reshape(-1), 0.0, None)
         if len(w) != n or not np.isfinite(w).all() or w.sum() <= 0:
             w = np.ones(n)
-    centre = (pos * w[:, None]).sum(axis=0) / w.sum()
+    center = (pos * w[:, None]).sum(axis=0) / w.sum()
 
     yaw = 0.0
     if n >= 3:
-        d = pos[:, :2] - centre[:2]
+        d = pos[:, :2] - center[:2]
         cov = (d * w[:, None]).T @ d / w.sum()
         if np.isfinite(cov).all() and (abs(cov[0, 1]) > 1e-18 or abs(cov[0, 0] - cov[1, 1]) > 1e-18):
             yaw = 0.5 * math.atan2(2.0 * cov[0, 1], cov[0, 0] - cov[1, 1])   # major axis angle
-            # normalise into (-pi/2, pi/2]
+            # normalize into (-pi/2, pi/2]
             if yaw <= -math.pi / 2 + 1e-12:
                 yaw += math.pi
             elif yaw > math.pi / 2:
@@ -52,7 +52,7 @@ def fit_box(pos, weight=None, trim=1.0):
     lo = np.percentile(local, t, axis=0)
     hi = np.percentile(local, 100.0 - t, axis=0)
     return {
-        "centre": centre,
+        "centre": center,
         "yaw": float(yaw),
         "box_centre": R @ ((lo + hi) * 0.5),
         "half": (hi - lo) * 0.5,

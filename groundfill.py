@@ -8,7 +8,7 @@ Steps: footprint of the removed object on a top-down grid -> height field of the
 around it, filled smoothly across the footprint -> optional growth of the repair area over
 dark (shadowed) ground -> everything of the scene inside the footprint that is not ground
 above the ground is junk -> the repair area is covered with patches of real ground splats (surface and the layer under it) copied
-from nearby, chosen to match the colour expected there, cross-faded into the rim.
+from nearby, chosen to match the color expected there, cross-faded into the rim.
 """
 import numpy as np
 
@@ -99,8 +99,8 @@ def plan(pos, col, alpha, rem_pos, rem_alpha, cell=0.05, pad=4.0, margin=0.25, g
          recolor=0.85, seed=0, log=print):
     """pos (n,3) world, col (n,3) 0..1, alpha (n,) of the scene; rem_* of the removed object.
     Returns a dict: drop (n,) bool, junk (n,) bool (subset of drop: not ground), src (k,) indices
-    of the ground splats to copy, new_pos (k,3) their world positions, gain (k,3) the colour
-    multiplier for each copy (apply to the displayed colour, 0.5 + 0.282 * DC, and to the higher
+    of the ground splats to copy, new_pos (k,3) their world positions, gain (k,3) the color
+    multiplier for each copy (apply to the displayed color, 0.5 + 0.282 * DC, and to the higher
     SH bands), and debug grids."""
     rng = np.random.default_rng(seed)
     lo = np.percentile(rem_pos[:, :2], 0.5, 0) - pad
@@ -157,7 +157,7 @@ def plan(pos, col, alpha, rem_pos, rem_alpha, cell=0.05, pad=4.0, margin=0.25, g
     #                                 of the ground's opacity in large splats below the surface
     ga = acc(ij[win[grd]], wa[grd])                           # ground-layer opacity per cell
     has = ga > 0.1
-    # colour seen from above: surface and under-layer, weighted by opacity, spread over ~15 cm.
+    # color seen from above: surface and under-layer, weighted by opacity, spread over ~15 cm.
     # (Weighting by splat area as well was tried and gave blotchier fills.)
     cw = wa
     den = _box(acc(ij[win[low]], cw[low]), 3)
@@ -185,7 +185,7 @@ def plan(pos, col, alpha, rem_pos, rem_alpha, cell=0.05, pad=4.0, margin=0.25, g
     donor = clean & ~_dilate(R, 2)
     if shadow:
         donor &= lum > shadow * ref
-    exp = _harmonic(np.where(donor[..., None], gcol, 0.0), donor, iters=1500)   # colour expected in R
+    exp = _harmonic(np.where(donor[..., None], gcol, 0.0), donor, iters=1500)   # color expected in R
 
     # ---- what goes: in R0 everything; in the shadow part only the ground layer
     inR = R[wi, wj]
@@ -209,7 +209,7 @@ def plan(pos, col, alpha, rem_pos, rem_alpha, cell=0.05, pad=4.0, margin=0.25, g
     dstart = np.searchsorted(dcid, np.arange(H * W))
     dend = np.searchsorted(dcid, np.arange(H * W), side="right")
 
-    # ---- patches over R: jittered centres, each R cell goes to its nearest centre
+    # ---- patches over R: jittered centers, each R cell goes to its nearest center
     ri, rj = np.where(R)
     step = max(2, round(patch / cell))
     ci, cj = np.meshgrid(np.arange(ri.min(), ri.max() + step, step), np.arange(rj.min(), rj.max() + step, step), indexing="ij")
@@ -269,8 +269,8 @@ def plan(pos, col, alpha, rem_pos, rem_alpha, cell=0.05, pad=4.0, margin=0.25, g
     new[:, 2] = _bilinear(field, gn[:, 0], gn[:, 1]) + zrel
     fd = _depth_inside(R, round(band / cell) + 1).ravel()[dst_cell] / max(1.0, band / cell)
     keepc = rng.random(len(src)) < np.clip(fd, 0, 1)          # clones thin out toward the rim
-    # colour correction: scale each copy so the colour of its source spot (seen over ~15 cm)
-    # becomes the colour expected at its new spot; finer texture is left alone
+    # color correction: scale each copy so the color of its source spot (seen over ~15 cm)
+    # becomes the color expected at its new spot; finer texture is left alone
     src_cell = np.concatenate(src_cell)
     # brightness only: a per-channel gain tints dark splats pink or green
     gain = exp.mean(2).ravel()[dst_cell] / np.maximum(gcol.mean(2).ravel()[src_cell], 0.02)

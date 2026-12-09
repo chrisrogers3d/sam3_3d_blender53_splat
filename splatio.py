@@ -41,7 +41,7 @@ def write_attr(pc, name, data_type, values):
 
 
 def splat_arrays(obj):
-    """World positions (n,3), uint8 colours (n,3), opacity (n,), world sigma (n,) or None."""
+    """World positions (n,3), uint8 colors (n,3), opacity (n,), world sigma (n,) or None."""
     from . import core
     pc = obj.data
     pos = read_attr(pc, "position").astype(np.float64)

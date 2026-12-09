@@ -68,7 +68,7 @@ class SPLATSAM_Segment(bpy.types.PropertyGroup):
                                      "adds splats. Press Re-apply Cleanup after changing it")
     color: FloatVectorProperty(name="Color", subtype="COLOR", size=3, min=0, max=1,
                                default=(1.0, 0.6, 0.0), update=_overlay_dirty,
-                               description="Overlay colour of the segment")
+                               description="Overlay color of the segment")
     points: CollectionProperty(type=SPLATSAM_Point)
 
 
@@ -101,7 +101,7 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
 
     n_azimuth: IntProperty(name="Azimuths", default=8, min=2, max=24)
     arc: FloatProperty(name="Orbit Arc", default=360, min=20, max=360,
-                       description="Spread views over this many degrees, centred on the viewport's "
+                       description="Spread views over this many degrees, centered on the viewport's "
                                    "direction (narrow it for captures shot from one side)")
     elev_low: FloatProperty(name="Low", default=10, min=-60, max=80, description="Low ring elevation (degrees)")
     elev_high: FloatProperty(name="High", default=40, min=-60, max=80, description="High ring elevation (degrees)")
@@ -111,7 +111,7 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
                           description="Smallest footprint in pixels; larger splats use their Gaussian scale")
     render_alpha: FloatProperty(name="Render Opacity", default=0.02, min=0, max=1,
                                 description="Splats below this opacity are left out of the SAM renders "
-                                            "(they still get labelled)")
+                                            "(they still get labeled)")
     depth_tol: FloatProperty(name="Depth Tol", default=0.01, min=0.001, max=0.5,
                              description="Visibility tolerance, fraction of the crop size")
 
@@ -121,7 +121,7 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     min_views: IntProperty(name="Min Views", default=3, min=1, max=32,
                            description="A point must be seen in at least this many prompted views to get a label")
     propagate: BoolProperty(name="Propagate", default=True,
-                            description="Second pass: re-prompt views where no click was visible from points already labelled")
+                            description="Second pass: re-prompt views where no click was visible from points already labeled")
     others_negative: BoolProperty(name="Others as Negatives", default=True,
                                   description="Other point-segments' clicks act as negative points")
     zoom: BoolProperty(name="Zoom to Clicks", default=True,
@@ -143,7 +143,7 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
                              description="Without Zoom to Clicks: padding of the bound, as a fraction of "
                                          "the clicks' largest extent")
     cleanup: BoolProperty(name="Spatial Cleanup", default=True,
-                          description="After the vote: fill hidden splats from their neighbours, smooth "
+                          description="After the vote: fill hidden splats from their neighbors, smooth "
                                       "speckle and drop stray islands (re-apply without re-running SAM)")
     voxel_ref: EnumProperty(name="Voxel Size From", default="SEGMENT", items=[
         ("SEGMENT", "Segment", "Each segment gets its own voxel size, from the size of its object and "
@@ -159,9 +159,9 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     voxel_frac: FloatProperty(name="Voxel", default=0.01, min=0.001, max=0.1, precision=3,
                               description="Cleanup voxel size, fraction of the crop size")
     fill_iters: IntProperty(name="Fill Steps", default=2, min=0, max=10,
-                            description="Voxel rings unseen splats are filled inwards from labelled ones")
+                            description="Voxel rings unseen splats are filled inwards from labeled ones")
     smooth: FloatProperty(name="Smooth", default=0.7, min=0, max=1,
-                          description="Neighbourhood share another class needs before a splat flips (0 = off)")
+                          description="Neighborhood share another class needs before a splat flips (0 = off)")
     min_island: FloatProperty(name="Min Island", default=0.05, min=0, max=1,
                               description="Text segments drop pieces smaller than this fraction of their "
                                           "largest piece. Point segments keep only the pieces with clicks")
@@ -207,7 +207,7 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
                                            "untouched. Off: the splats are moved out of the original")
     extract_locator: BoolProperty(name="Locator + Box", default=True,
                                   description="Parent each new object to an Empty at its opacity-weighted "
-                                              "centre, with a bounding box Empty")
+                                              "center, with a bounding box Empty")
     fill_margin: FloatProperty(name="Margin", default=0.25, min=0.0, soft_max=1.0, unit="LENGTH",
                                description="How far the repair reaches past the object's outline seen from above")
     fill_shadow: BoolProperty(name="Replace Shadow", default=True,

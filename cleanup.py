@@ -1,14 +1,14 @@
 """Spatial cleanup of per-splat labels on a sparse voxel grid (numpy only, no bpy).
 
 After the multi-view vote every splat is one of:
-  labelled   - voted into a segment
+  labeled    - voted into a segment
   background - seen in enough prompted views and rejected by all of them (lab -1)
   unknown    - seen in too few views to judge (interior, occluded, back side)
 
 Cleanup steps:
-  1. fill:    unknown splats take the majority label of their voxel neighbourhood
+  1. fill:    unknown splats take the majority label of their voxel neighborhood
               (grows labels into hidden interiors, one voxel per iteration)
-  2. smooth:  a splat whose neighbourhood is strongly another class flips to it
+  2. smooth:  a splat whose neighborhood is strongly another class flips to it
               (removes speckle on the wall, fills mask misses on the figure)
   3. islands: per segment, connected pieces of voxels. Point segments keep the pieces
               holding their clicks; text segments drop pieces much smaller than the largest
@@ -21,7 +21,7 @@ _OFFS = np.array([(i, j, k) for i in (-1, 0, 1) for j in (-1, 0, 1) for k in (-1
 
 
 class Grid:
-    """Sparse voxel grid. inv: point -> voxel, nb: (V, 26) neighbour voxel or -1."""
+    """Sparse voxel grid. inv: point -> voxel, nb: (V, 26) neighbor voxel or -1."""
 
     def __init__(self, pos, voxel):
         q = np.floor((pos - pos.min(0)) / voxel).astype(np.int64) + 1
@@ -42,7 +42,7 @@ class Grid:
         self.nb = nb
 
     def box_sum(self, x):
-        """x (..., V) -> sum over each voxel and its 26 neighbours."""
+        """x (..., V) -> sum over each voxel and its 26 neighbors."""
         out = x.copy()
         xp = np.concatenate([x, np.zeros(x.shape[:-1] + (1,), x.dtype)], -1)   # index -1 -> 0
         for o in range(self.nb.shape[1]):
@@ -51,9 +51,9 @@ class Grid:
 
     def geodesic(self, occ, seeds, max_iter=2000):
         """Voxel steps from the seed voxels to every occupied voxel through occupied ones
-        (26-neighbour). inf where unreachable."""
+        (26-neighbor). inf where unreachable."""
         V = self.n_vox
-        d = np.full(V + 1, np.inf, np.float32)          # slot V = missing neighbour
+        d = np.full(V + 1, np.inf, np.float32)          # slot V = missing neighbor
         seeds = np.asarray(seeds, np.int64)
         occ = occ.copy()
         occ[seeds] = True
@@ -68,7 +68,7 @@ class Grid:
         return d[:V]
 
     def components(self, occ):
-        """Connected components (26-neighbour) of occupied voxels. Returns comp id per voxel
+        """Connected components (26-neighbor) of occupied voxels. Returns comp id per voxel
         (-1 where not occupied), ids are compact 0..k-1."""
         V = self.n_vox
         big = np.int64(V)
@@ -196,13 +196,13 @@ def _cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_sha
     """pos (n,3), lab (n,) int (-1 none), conf (n,) best vote fraction, seen (n,) views each
     splat was visible in (max over labels), need: views needed to call a splat background.
     A splat that was seen but never masked also counts as background.
-    fill_share: labelled share of the whole neighbourhood (unknown splats included) a splat
+    fill_share: labeled share of the whole neighborhood (unknown splats included) a splat
     needs before it is filled.
     segments: list of dict(mode 'TEXT'|'POINTS', pos_idx [point indices of positive clicks],
               box (lo, hi) optional world bound: the segment cannot hold splats outside it).
     alt (n,): runner-up label of contested splats (-1 = none). Contested splats between two
-              clicked segments go to the one whose clicks are nearer through labelled voxels.
-    smooth: neighbourhood share another class needs before a judged splat flips (0 = off).
+              clicked segments go to the one whose clicks are nearer through labeled voxels.
+    smooth: neighborhood share another class needs before a judged splat flips (0 = off).
     min_island: text segments drop pieces smaller than this fraction of their largest piece.
     focus: only make changes that involve this label (splats joining or leaving it); the other
            labels are context. Used when each segment is cleaned on its own grid.
@@ -239,13 +239,13 @@ def _cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_sha
     R = n_lab + 1
 
     def tally():
-        """(R + 1, V) neighbourhood counts; last row = unknown splats."""
+        """(R + 1, V) neighborhood counts; last row = unknown splats."""
         cls = np.where(lab >= 0, lab + 1, np.where(unknown, R, 0))
         C = np.zeros((R + 1, g.n_vox), np.float32)
         np.add.at(C, (cls, inv), 1.0)
         return g.box_sum(C)
 
-    # 1. fill unknown splats from neighbours (repeat to reach deeper interior)
+    # 1. fill unknown splats from neighbors (repeat to reach deeper interior)
     filled = 0
     for it in range(fill_iters):
         tick(f"Cleanup: fill {it + 1}/{fill_iters}")
@@ -285,7 +285,7 @@ def _cleanup(pos, lab, conf, seen, need, segments, voxel, fill_iters=2, fill_sha
     stats["flipped"] = flipped
     stats["bounded"] = bounded
 
-    # contested splats between clicked segments: nearest clicks through labelled voxels win
+    # contested splats between clicked segments: nearest clicks through labeled voxels win
     moved = 0
     if alt is not None and (alt >= 0).any():
         tick("Cleanup: contested splats")
@@ -388,7 +388,7 @@ def split_instances(pos, lab, n_labels, voxel, min_piece=0.02, progress=None, de
 
 
 def _box3(c):
-    """Dense 3D array -> sum over each cell and its 26 neighbours."""
+    """Dense 3D array -> sum over each cell and its 26 neighbors."""
     d = c.shape
     p = np.pad(c, 1)
     out = np.zeros_like(c)
@@ -428,11 +428,11 @@ def strays(pos, lab, faint, want, voxels, judged=None, share=0.5, min_count=3, o
     judged (n,) bool: splats seen in enough views and rejected, never taken as enclosed.
 
     1. faint:    a faint splat joins the segment when the judged splats in its voxel
-                 neighbourhood are mostly that segment (at least min_count, share of all judged).
-    2. enclosed: an unlabelled splat joins when rays from it meet segment voxels in at least
+                 neighborhood are mostly that segment (at least min_count, share of all judged).
+    2. enclosed: an unlabeled splat joins when rays from it meet segment voxels in at least
                  `enclose` of the 26 grid directions, e.g. the inside of a cab that is open
                  underneath. A voxel counts as segment when it holds at least occ_share x the
-                 median count of the segment's voxels, so a few mislabelled splats under the
+                 median count of the segment's voxels, so a few mislabeled splats under the
                  ground do not close the volume from below. Run twice: splats taken in the
                  first round help enclose the next.
     Returns (lab int32, kind int8: 0 no, 1 faint, 2 enclosed, stats {label: (faint, enclosed)})."""

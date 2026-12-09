@@ -21,7 +21,7 @@ panel run:
 | | Splats |
 |---|---|
 | Excavator without the option | 355,813 |
-| Added: faint splats whose judged neighbours are mostly excavator | +160,498 |
+| Added: faint splats whose judged neighbors are mostly excavator | +160,498 |
 | Added: unjudged splats with excavator voxels on all six sides | +5,175 |
 
 Rendered alone, the added splats form a complete faint excavator, cab included. Rendered
@@ -53,7 +53,7 @@ and air under the boom).
 ## Bike lying in leaves (2026-12-05)
 
 Scene: an outdoor forest capture, 5.35M splats, with a mountain bike lying on fallen
-leaves. Leaves show through the spokes in every view and touch the tyres.
+leaves. Leaves show through the spokes in every view and touch the tires.
 Setup: Blender 5.3, ComfyUI 0.37.0 native `SAM3_Detect`, `sam3.1_multiplex_fp16`,
 17 views (8 azimuths at 10 and 40 degrees elevation, plus top), 1024 px.
 
@@ -75,7 +75,7 @@ splats are voted across views. No video tracking is involved.
 
 Limits of step 4: it was run outside Blender on the dumped splat arrays, without the
 cleanup step, and has not yet been confirmed in the panel. A thin haze of leaf splats
-stays on the bike side and a few grey bits remain in the leaves.
+stays on the bike side and a few gray bits remain in the leaves.
 
 ### Findings on prompts
 
@@ -112,7 +112,7 @@ across the 48 frames in both cases.
 |---|---|---|
 | SAM time for 48 frames | 15 s | 37 s |
 | Splats with a split vote (20-80% of views) | 1.6% | 31% |
-| Splats labelled bicycle (of 330k) | 325k | 320k |
+| Splats labeled bicycle (of 330k) | 325k | 320k |
 
 - The tracker is faster and far more consistent between views.
 - It is consistently wrong on this scene: it tracks bike and leaves as one object, because

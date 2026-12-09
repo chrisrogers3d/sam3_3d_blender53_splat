@@ -22,11 +22,11 @@ def run(tag, segs):
     print(tag, f"{time.time()-t:.0f}s", {s["name"]: int((lab == i).sum()) for i, s in enumerate(segs)},
           "of user-bike:", [int(((lab == i) & (src == 0)).sum()) for i in range(len(segs))],
           "of user-leaves:", [int(((lab == i) & (src == 1)).sum()) for i in range(len(segs))], flush=True)
-    centre = 0.5 * (pos.min(0) + pos.max(0))
+    center = 0.5 * (pos.min(0) + pos.max(0))
     tiles = []
     for sel in (lab == 0, lab != 0):
         for az, el in ((71.6, 90.0), (161.6, 10.0)):
-            v = core.render_view(pos[sel], col[sel], centre, az, el, 700, 0.01 * size, 1, scale[sel], alpha[sel], 0.02)
+            v = core.render_view(pos[sel], col[sel], center, az, el, 700, 0.01 * size, 1, scale[sel], alpha[sel], 0.02)
             im = np.zeros((1000, 700, 3), np.uint8) + 200
             a = v["img"][:1000, :700, :3]; im[:a.shape[0], :a.shape[1]] = a
             tiles.append(im)

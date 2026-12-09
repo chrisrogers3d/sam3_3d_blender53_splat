@@ -1,4 +1,4 @@
-"""Viewport overlay: prompt points (green +, red -) and labelled splat points by segment colour."""
+"""Viewport overlay: prompt points (green +, red -) and labeled splat points by segment color."""
 import bpy
 import gpu
 import numpy as np

@@ -31,7 +31,7 @@ Not tested; from a web search on 2026-12-03.
   with WebGPU (`danilobukvic/sam3-text-onnx`: vision encoder, text encoder, decoder).
 - Model is about 0.9B parameters; one export lists the vision encoder alone at about 1.7 GB.
 - A run encodes 10 to 30+ views. No timing or VRAM numbers yet, for WebGPU or ComfyUI.
-- Judgement: fine as an optional "run locally" mode on desktop GPUs, not as the default.
+- Judgment: fine as an optional "run locally" mode on desktop GPUs, not as the default.
 
 ## To check before building
 

@@ -11,13 +11,13 @@ pos, col, alpha, scale, src = d["pos"], d["col"], d["alpha"], d["scale"], d["src
 n = len(pos)
 NF, RES, EL = int(sys.argv[1]), 1024, 25.0
 PROMPT, THR = sys.argv[2], float(sys.argv[3])
-centre = 0.5 * (pos.min(0) + pos.max(0))
-R = float(np.linalg.norm(pos - centre, axis=1).max())
+center = 0.5 * (pos.min(0) + pos.max(0))
+R = float(np.linalg.norm(pos - center, axis=1).max())
 size = float((pos.max(0) - pos.min(0)).max())
 # invisible points on a sphere keep the framing identical in every frame
 k = np.arange(400) + 0.5
 phi, th = np.arccos(1 - 2 * k / 400), np.pi * (1 + 5 ** 0.5) * k
-sph = centre + R * np.stack([np.cos(th) * np.sin(phi), np.sin(th) * np.sin(phi), np.cos(phi)], 1)
+sph = center + R * np.stack([np.cos(th) * np.sin(phi), np.sin(th) * np.sin(phi), np.cos(phi)], 1)
 P = np.concatenate([pos, sph]).astype(pos.dtype); C = np.concatenate([col, np.zeros((400, 3), col.dtype)])
 A = np.concatenate([alpha, np.zeros(400, alpha.dtype)]); S = np.concatenate([scale, np.zeros(400, scale.dtype)])
 client = comfy.Client("http://127.0.0.1:8188", timeout=1800)
@@ -26,7 +26,7 @@ out = os.path.join(here, "video"); os.makedirs(out, exist_ok=True)
 views, names = [], []
 t = time.time()
 for i in range(NF):
-    v = core.render_view(P, C, centre, 360.0 * i / NF, EL, RES, 0.01 * size, 1, S, A, 0.02)
+    v = core.render_view(P, C, center, 360.0 * i / NF, EL, RES, 0.01 * size, 1, S, A, 0.02)
     img = np.zeros((RES, RES, 3), np.uint8) + 204
     a = v["img"][:RES, :RES]; img[:a.shape[0], :a.shape[1]] = a
     v["pix"], v["vis"] = v["pix"][:n], v["vis"][:n]; del v["img"]
@@ -78,7 +78,7 @@ for tag, fn in (("video", video), ("perframe", perframe)):
     f = r["frac"][0]; seen = r["seen"] >= 3
     lab = r["lab"] == 0
     areas = np.array([m.sum() for m in ms], float)
-    print(tag, f"{dt:.0f}s frames={len(ms)} labelled={int(lab.sum())} warm_share_in_label={warm[lab].mean():.3f} "
+    print(tag, f"{dt:.0f}s frames={len(ms)} labeled={int(lab.sum())} warm_share_in_label={warm[lab].mean():.3f} "
           f"(all {warm.mean():.3f}) ambiguous(0.2-0.8)={float(((f>0.2)&(f<0.8)&seen).sum())/max(seen.sum(),1):.3f} "
           f"mask_area cv={areas.std()/max(areas.mean(),1):.2f} empty_frames={int((areas==0).sum())}", flush=True)
     res[tag] = (ms, lab)

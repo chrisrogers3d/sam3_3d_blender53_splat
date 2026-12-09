@@ -15,7 +15,7 @@ training. Unverified on a real vehicle splat.
 Once the vehicle segment exists, they are easy to find by rendering (user's idea):
 - Render the scene with and without the vehicle segment from the same views, top-down first.
 - Splats that only become visible once the vehicle is gone, inside its footprint, are the candidates.
-- Extra tests if needed: dark colour, above the fitted ground plane, large or elongated scale.
+- Extra tests if needed: dark color, above the fitted ground plane, large or elongated scale.
 
 ### 2. Assign them
 
@@ -54,7 +54,7 @@ Splat clone/heal brushes do exist, both very recent:
   about 1 s) and Deep Fill (renders a view, LaMa inpaint, lifts back to splats, about
   20 s on a 4090). Floors are named as an easy case; strong repeating relief is hard.
   https://github.com/NicolasDrum/splat-repair
-- Research needs per-scene optimisation and the training images, which we do not have:
+- Research needs per-scene optimization and the training images, which we do not have:
   GScream, InFusion, AuraFusion360, Inpaint360GS, GPGS (AAAI 2026, code released),
   DiGA3D. InstaInpaint is feed-forward but a trained reconstruction model.
 - Nothing found on Hugging Face (no Space or model for splat inpainting).
@@ -63,7 +63,7 @@ Neither tool is ground-specific and neither knows what was removed. That is the 
 we have the removed object's segment, so the footprint, the junk under it and the
 ground around it can all be found automatically.
 
-Licence note: Splat Patch is GPL-3.0 and this addon is MIT, so use it side by side, do
+License note: Splat Patch is GPL-3.0 and this addon is MIT, so use it side by side, do
 not copy its code. Splat Repair is Apache-2.0.
 
 ### Phase 0: try the existing brushes first (no code)
@@ -83,10 +83,10 @@ clicks and a top view and a low-angle view of each. This decides how much to bui
 3. **Local ground surface.** Fit a plane, or a low-order height field for uneven ground,
    to the ground splats in a ring around the footprint.
 4. **Fill.** Copy ground splats, clutter included, from the ring into the footprint,
-   placed on the fitted surface, rotated to its normal, colour matched to the rim.
+   placed on the fitted surface, rotated to its normal, color matched to the rim.
    Patch-based so leaves stay whole. Then hand over to a brush (ours or Splat Patch) for
    touch-up.
-5. **Height field for Unreal.** Export the fitted ground as a height field with a colour
+5. **Height field for Unreal.** Export the fitted ground as a height field with a color
    texture; the clutter stays as splats on top.
 
 Optional later: a 2D inpaint of the top view (LaMa or Qwen Image Edit through ComfyUI)
@@ -95,10 +95,10 @@ as the source for the fill instead of cloning.
 ### Tests (join the regression set)
 
 - Cases: bike footprint; three or four vehicles in the truck scene.
-- Measures: footprint coverage from above (no hole), colour and brightness statistics of
+- Measures: footprint coverage from above (no hole), color and brightness statistics of
   the fill against the ring, no splat left above ground height plus a tolerance, splat
   density against the ring, time. Plus top and low-angle sheets for a human check, since
-  "does not stand out" is a visual judgement.
+  "does not stand out" is a visual judgment.
 
 ## Highlight nearby splats on click
 
@@ -106,7 +106,7 @@ In Click Points mode a click already sticks to the splat under the cursor. Idea 
 the click also highlights the splats spatially close to it, so the user sees what the
 click "touches" before running SAM.
 - Open questions: radius (fixed, or from local density / the segment voxel size), plain
-  distance vs connected neighbours only, and whether the highlight is just feedback or
+  distance vs connected neighbors only, and whether the highlight is just feedback or
   also becomes a seed/region for the segment.
 
 ## Regression tests (plan, 2026-12-06)

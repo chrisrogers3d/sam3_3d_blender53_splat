@@ -43,7 +43,7 @@ def decode(data):
             break
         i += 12 + n
     if depth != 8 or il != 0 or (ct not in _CH and ct != 3):
-        raise ValueError(f"unsupported PNG (depth {depth}, colour type {ct}, interlace {il})")
+        raise ValueError(f"unsupported PNG (depth {depth}, color type {ct}, interlace {il})")
     c = 1 if ct == 3 else _CH[ct]
     stride = w * c
     raw = np.frombuffer(zlib.decompress(b"".join(idat)), np.uint8).reshape(h, stride + 1)
