@@ -13,6 +13,7 @@ Main Features:
 - segment by positive and negative text prompt or with just clicks on 3d splats
 - refine with positive and negative clicks in 3d space on splats
 - finish edit with convex hull from positive clicks
+- export to PLY for Unreal or USD for Isaac (Blender 5.3 doesn't export splats)
 
 Future possibilities:
 
@@ -288,11 +289,39 @@ For what the automatic steps miss.
 | **Keep in Original** | Copy instead of move |
 | **Locator + Box** | Parent each new object to an Empty at its center, with a fitted box Empty |
 | **Add Locators + Boxes** | Make the locators and boxes without extracting |
+| **Export PLY** / **Export USD** | Write the selected splats to a file; see below |
 | **Clear Result** | Remove the result from the splat |
 
 The main button's label says what it will do. Locators sit at the opacity-weighted center;
 boxes fit the middle 98% of the splats and are turned about Z to the footprint. They go in
 the `SAM3 Locators` collection. A box Empty also works as the crop's **Box Object**.
+
+**Export.** Blender 5.3 reads splats but does not write them: its PLY export comes out
+empty and its USD export writes plain points. These two buttons, also under
+**File > Export**, write the selected splats (or the active one):
+
+- **Export PLY** writes one standard Gaussian splat PLY, the format splat viewers and
+  training tools use. **Up Axis** defaults to -Y, the usual convention for these files.
+- **Export USD** writes one `ParticleField3DGaussianSplat` prim per object under `/World`,
+  the splat type added in OpenUSD 26.03, in a Z-up stage in meters.
+
+Both write the splats where the objects stand in the scene, with the view-dependent color
+turned along with them. Switch **Apply Object Transforms** off to write each object's data
+unchanged (USD then puts the transform on the prim). Objects scaled differently along
+their axes are refused. The `sam3_*` attributes are not written.
+
+Checked so far: both files read back into Blender 5.3 with the same values and render the
+same as the scene. A 4.7 million splat car loaded in Unreal Engine 5.9 from the PLY (its
+built-in Gaussian splat plugin) and in Isaac Sim 6.2 from the USD.
+
+![A splat of a rally car with its rear cover raised, on a black background in the Isaac Sim viewport](https://chrisrogers3d.graphics/sam3_splat/export_isaac.jpg)
+![The same car in Unreal Engine, standing oversized in a splat of a construction site with an excavator in front of it](https://chrisrogers3d.graphics/sam3_splat/export_unreal.jpg)
+
+The car in Isaac Sim, from the USD file, and in Unreal Engine with a second splat, from
+the PLY file.
+
+In Unreal, two splats that overlap are drawn one over the other by default. Enter
+`r.GaussianSplat.Depth 2` in the console, or select both objects and export them as one PLY.
 
 ### Ground Fill (experimental)
 
@@ -353,7 +382,7 @@ and **Reload Local Addon** for trying code changes without restarting Blender.
 
 At the bottom of **Display**. Press **Scene Lights (experimental)** and the lights in the
 Blender scene shine on the splat and cast shadows on it, in EEVEE and Cycles. Press it again
-to go back to the splat as captured.
+to go back to the splat as captured. The viewport mode must be on "Viewport Shading: Rendered" for EEVEE and Cycles. Cycles can use DLSS denoising.
 
 ![A splat of a race car with its engine cover raised, lit by one point light placed off to the side: most of the car is dark](https://chrisrogers3d.graphics/sam3_splat/scene_lights_car_a.jpg)
 
@@ -361,10 +390,7 @@ to go back to the splat as captured.
 
 ![A truck yard splat drawn as plain gray points and lit by a sun light: the trucks and the ground take light and cast shadows](https://chrisrogers3d.graphics/sam3_splat/scene_lights_points.jpg)
 
-![The truck yard in EEVEE with one point light near the ground: the trucks stay splats, are lit by it, and a truck bed is in shadow](https://chrisrogers3d.graphics/sam3_splat/scene_lights_trucks_b.jpg)
-
-The gray image shows the whole scene drawn as **Points**. In the colored one the ground is
-drawn as Points and the trucks as splats.
+The gray image shows the whole scene drawn as **Points**.
 
 - It acts on the selected splats, or on every splat in the scene when none is selected.
 - **Amount** blends between the captured look (0) and scene lights only (1).

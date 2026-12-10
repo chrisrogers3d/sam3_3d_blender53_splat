@@ -8,7 +8,9 @@ import numpy as np
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty
 from mathutils import Vector
 
-from . import cleanup, comfy, core, draw, groundfill, locators, splatio
+from bpy_extras.io_utils import ExportHelper
+
+from . import cleanup, comfy, core, draw, export, groundfill, locators, splatio
 from .props import PALETTE, LIGHTS_ATTR, LIGHTS_MAT, LIGHTS_NODE
 
 STATUS = {"running": False, "picking": False, "focus": False, "msg": "", "frac": 0.0, "elapsed": 0.0, "last": ""}
@@ -1144,6 +1146,127 @@ class SPLATSAM_OT_scene_lights(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def export_targets(context):
+    """Selected splats, or the active one when none is selected."""
+    def is_splat(o):
+        a = o.data.attributes if o is not None and o.type == "POINTCLOUD" else None
+        return a is not None and all(n in a for n in ("radiance:base", "scale", "rotation"))
+    sel = [o for o in context.selected_objects if is_splat(o)]
+    return sel or ([context.active_object] if is_splat(context.active_object) else [])
+
+
+class SPLATSAM_OT_export_ply(bpy.types.Operator, ExportHelper):
+    bl_idname = "splat_sam3.export_ply"
+    bl_label = "Export Splat PLY"
+    bl_description = ("Write the selected splats to one standard Gaussian splat PLY file, which other "
+                      "splat tools can open. Blender's own PLY export writes no splat data")
+    bl_options = {"REGISTER"}
+
+    filename_ext = ".ply"
+    filter_glob: bpy.props.StringProperty(default="*.ply", options={"HIDDEN"})
+    up: EnumProperty(name="Up Axis", default="-Y", items=[
+        ("-Y", "-Y (standard)", "Y points down, as in files from splat training tools. Most splat viewers expect this"),
+        ("Z", "Z", "Z up, as in Blender"),
+        ("Y", "Y", "Y up"),
+    ], description="Which way is up in the file")
+    apply_transform: BoolProperty(name="Apply Object Transforms", default=True,
+                                  description="Write the splats where the objects stand in the scene. Off: write "
+                                              "each object's own data unchanged and ignore Up Axis")
+    sh: BoolProperty(name="View-Dependent Color", default=True,
+                     description="Include the higher SH bands. Off gives a smaller file with flat color")
+
+    @classmethod
+    def poll(cls, context):
+        return bool(export_targets(context)) and not STATUS["running"]
+
+    def invoke(self, context, event):
+        if not self.filepath:
+            self.filepath = bpy.path.clean_name(export_targets(context)[0].name) + ".ply"
+        return super().invoke(context, event)
+
+    def execute(self, context):
+        t0 = time.time()
+        sets = []
+        for o in export_targets(context):
+            a = splatio.export_arrays(o)
+            if self.apply_transform:
+                T = np.eye(4)
+                T[:3, :3] = export.UP[self.up]
+                try:
+                    a = export.transform(a, T @ np.array(o.matrix_world, np.float64))
+                except ValueError as e:
+                    self.report({"ERROR"}, "%s: %s. Apply or reset its scale, or switch off Apply Object "
+                                           "Transforms" % (o.name, e))
+                    return {"CANCELLED"}
+            sets.append(a)
+        try:
+            n = export.write_ply(self.filepath, export.merge(sets), sh=self.sh)
+        except OSError as e:
+            self.report({"ERROR"}, "Could not write %s: %s" % (self.filepath, e))
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Wrote %s splats from %d object(s) to %s (%.0f MB, %s)"
+                    % (format(n, ","), len(sets), self.filepath, os.path.getsize(self.filepath) / 1e6,
+                       fmt_elapsed(time.time() - t0)))
+        return {"FINISHED"}
+
+
+class SPLATSAM_OT_export_usd(bpy.types.Operator, ExportHelper):
+    bl_idname = "splat_sam3.export_usd"
+    bl_label = "Export Splat USD"
+    bl_description = ("Write the selected splats to a USD file as Gaussian splat prims (OpenUSD "
+                      "ParticleField3DGaussianSplat), one prim per object. Blender's own USD export "
+                      "writes them as plain points")
+    bl_options = {"REGISTER"}
+
+    filename_ext = ".usdc"
+    check_extension = None                      # .usd, .usdc and .usda are all fine
+    filter_glob: bpy.props.StringProperty(default="*.usd;*.usdc;*.usda", options={"HIDDEN"})
+    apply_transform: BoolProperty(name="Apply Object Transforms", default=True,
+                                  description="Move the splat data to where the objects stand in the scene, "
+                                              "so the prims need no transform. Off: write each object's own "
+                                              "data and put its transform on the prim; the reading program "
+                                              "then has to turn the view-dependent color with the object")
+    sh: BoolProperty(name="View-Dependent Color", default=True,
+                     description="Include the higher SH bands. Off gives a smaller file with flat color")
+
+    @classmethod
+    def poll(cls, context):
+        return bool(export_targets(context)) and not STATUS["running"]
+
+    def invoke(self, context, event):
+        if not self.filepath:
+            self.filepath = bpy.path.clean_name(export_targets(context)[0].name) + ".usdc"
+        return super().invoke(context, event)
+
+    def execute(self, context):
+        t0 = time.time()
+        path = self.filepath
+        if os.path.splitext(path)[1].lower() not in (".usd", ".usdc", ".usda"):
+            path += ".usdc"
+        items = []
+        for o in export_targets(context):
+            a = splatio.export_arrays(o)
+            M = np.array(o.matrix_world, np.float64)
+            if self.apply_transform:
+                try:
+                    a = export.transform(a, M)
+                except ValueError as e:
+                    self.report({"ERROR"}, "%s: %s. Apply or reset its scale, or switch off Apply Object "
+                                           "Transforms" % (o.name, e))
+                    return {"CANCELLED"}
+            items.append((o.name, a, None if self.apply_transform else M))
+        try:
+            if os.path.exists(path):
+                os.remove(path)
+            n = export.write_usd(path, items, sh=self.sh)
+        except (OSError, RuntimeError, ImportError) as e:
+            self.report({"ERROR"}, "Could not write %s: %s" % (path, e))
+            return {"CANCELLED"}
+        self.report({"INFO"}, "Wrote %s splats in %d prim(s) to %s (%.0f MB, %s)"
+                    % (format(n, ","), len(items), path, os.path.getsize(path) / 1e6, fmt_elapsed(time.time() - t0)))
+        return {"FINISHED"}
+
+
 class SPLATSAM_OT_clear_result(_PCOp, bpy.types.Operator):
     bl_idname = "splat_sam3.clear_result"
     bl_label = "Clear Result"
@@ -1181,7 +1304,8 @@ class SPLATSAM_OT_open_workdir(bpy.types.Operator):
 
 classes = (SPLATSAM_OT_segment_add, SPLATSAM_OT_segment_remove, SPLATSAM_OT_points_clear,
            SPLATSAM_OT_pick, SPLATSAM_OT_focus_click, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
-           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_scene_lights, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
+           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_scene_lights, SPLATSAM_OT_export_ply, SPLATSAM_OT_export_usd,
+           SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
 
 
 @bpy.app.handlers.persistent
@@ -1190,14 +1314,21 @@ def _reset_picking(*_):
     STATUS["picking"] = STATUS["focus"] = False
 
 
+def _export_menu(self, context):
+    self.layout.operator(SPLATSAM_OT_export_ply.bl_idname, text="Gaussian Splat (.ply)")
+    self.layout.operator(SPLATSAM_OT_export_usd.bl_idname, text="Gaussian Splat (.usd)")
+
+
 def register():
     STATUS["picking"] = STATUS["focus"] = False
     for c in classes:
         bpy.utils.register_class(c)
+    bpy.types.TOPBAR_MT_file_export.append(_export_menu)
     bpy.app.handlers.load_pre.append(_reset_picking)
 
 
 def unregister():
+    bpy.types.TOPBAR_MT_file_export.remove(_export_menu)
     if _reset_picking in bpy.app.handlers.load_pre:
         bpy.app.handlers.load_pre.remove(_reset_picking)
     for c in reversed(classes):
