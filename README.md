@@ -311,7 +311,13 @@ their axes are refused. The `sam3_*` attributes are not written.
 
 Checked so far: both files read back into Blender 5.3 with the same values and render the
 same as the scene. A 4.7 million splat car loaded in Unreal Engine 5.9 from the PLY (its
-built-in Gaussian splat plugin) and in Isaac Sim from the USD.
+built-in Gaussian splat plugin) and in Isaac Sim 6.2 from the USD.
+
+![A splat of a rally car with its rear cover raised, on a black background in the Isaac Sim viewport](https://chrisrogers3d.graphics/sam3_splat/export_isaac.jpg)
+![The same car in Unreal Engine, standing oversized in a splat of a construction site with an excavator in front of it](https://chrisrogers3d.graphics/sam3_splat/export_unreal.jpg)
+
+The car in Isaac Sim, from the USD file, and in Unreal Engine with a second splat, from
+the PLY file.
 
 In Unreal, two splats that overlap are drawn one over the other by default. Enter
 `r.GaussianSplat.Depth 2` in the console, or select both objects and export them as one PLY.
