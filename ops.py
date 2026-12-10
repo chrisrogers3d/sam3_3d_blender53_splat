@@ -1,5 +1,6 @@
 import json
 import os
+import tempfile
 import threading
 import time
 
@@ -1267,6 +1268,81 @@ class SPLATSAM_OT_export_usd(bpy.types.Operator, ExportHelper):
         return {"FINISHED"}
 
 
+def convert_command(context):
+    """The converter command from the add-on preferences, or the default."""
+    addon = context.preferences.addons.get(__package__)
+    cmd = getattr(addon.preferences, "convert_command", "") if addon else ""
+    return cmd.strip() or export.CONVERT_COMMAND
+
+
+class SPLATSAM_OT_export_sog(bpy.types.Operator, ExportHelper):
+    bl_idname = "splat_sam3.export_sog"
+    bl_label = "Export Splat SOG"
+    bl_description = ("Write the selected splats to one SOG file, the small web format of PlayCanvas and "
+                      "SuperSplat. Name the file .html to get a web page with a viewer instead. Runs an "
+                      "outside converter (splat-transform by default, which needs Node.js); set the "
+                      "command in the add-on preferences")
+    bl_options = {"REGISTER"}
+
+    filename_ext = ".sog"
+    check_extension = None                      # the converter picks the format from the extension
+    filter_glob: bpy.props.StringProperty(default="*.sog;*.html", options={"HIDDEN"})
+    up: EnumProperty(name="Up Axis", default="-Y", items=[
+        ("-Y", "-Y (standard)", "Y points down, as in files from splat training tools. Web viewers expect this"),
+        ("Z", "Z", "Z up, as in Blender"),
+        ("Y", "Y", "Y up"),
+    ], description="Which way is up in the file")
+    apply_transform: BoolProperty(name="Apply Object Transforms", default=True,
+                                  description="Write the splats where the objects stand in the scene. Off: write "
+                                              "each object's own data unchanged and ignore Up Axis")
+    sh: BoolProperty(name="View-Dependent Color", default=True,
+                     description="Include the higher SH bands. Off gives a smaller file with flat color")
+
+    @classmethod
+    def poll(cls, context):
+        return bool(export_targets(context)) and not STATUS["running"]
+
+    def invoke(self, context, event):
+        if not self.filepath:
+            self.filepath = bpy.path.clean_name(export_targets(context)[0].name) + ".sog"
+        return super().invoke(context, event)
+
+    def execute(self, context):
+        t0 = time.time()
+        path = self.filepath
+        if not os.path.splitext(path)[1]:
+            path += ".sog"
+        sets = []
+        for o in export_targets(context):
+            a = splatio.export_arrays(o)
+            if self.apply_transform:
+                T = np.eye(4)
+                T[:3, :3] = export.UP[self.up]
+                try:
+                    a = export.transform(a, T @ np.array(o.matrix_world, np.float64))
+                except ValueError as e:
+                    self.report({"ERROR"}, "%s: %s. Apply or reset its scale, or switch off Apply Object "
+                                           "Transforms" % (o.name, e))
+                    return {"CANCELLED"}
+            sets.append(a)
+        fd, tmp = tempfile.mkstemp(suffix=".ply", prefix="splat_sam3_")
+        os.close(fd)
+        try:
+            n = export.write_ply(tmp, export.merge(sets), sh=self.sh)
+            context.window_manager.progress_begin(0, 1)
+            export.convert(convert_command(context), tmp, path)
+        except (OSError, RuntimeError) as e:
+            self.report({"ERROR"}, "Export SOG: %s" % e)
+            return {"CANCELLED"}
+        finally:
+            context.window_manager.progress_end()
+            if os.path.exists(tmp):
+                os.remove(tmp)
+        self.report({"INFO"}, "Wrote %s splats from %d object(s) to %s (%.1f MB, %s)"
+                    % (format(n, ","), len(sets), path, os.path.getsize(path) / 1e6, fmt_elapsed(time.time() - t0)))
+        return {"FINISHED"}
+
+
 class SPLATSAM_OT_clear_result(_PCOp, bpy.types.Operator):
     bl_idname = "splat_sam3.clear_result"
     bl_label = "Clear Result"
@@ -1305,6 +1381,7 @@ class SPLATSAM_OT_open_workdir(bpy.types.Operator):
 classes = (SPLATSAM_OT_segment_add, SPLATSAM_OT_segment_remove, SPLATSAM_OT_points_clear,
            SPLATSAM_OT_pick, SPLATSAM_OT_focus_click, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
            SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_scene_lights, SPLATSAM_OT_export_ply, SPLATSAM_OT_export_usd,
+           SPLATSAM_OT_export_sog,
            SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
 
 
@@ -1317,6 +1394,7 @@ def _reset_picking(*_):
 def _export_menu(self, context):
     self.layout.operator(SPLATSAM_OT_export_ply.bl_idname, text="Gaussian Splat (.ply)")
     self.layout.operator(SPLATSAM_OT_export_usd.bl_idname, text="Gaussian Splat (.usd)")
+    self.layout.operator(SPLATSAM_OT_export_sog.bl_idname, text="Gaussian Splat (.sog)")
 
 
 def register():

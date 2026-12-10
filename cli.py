@@ -2,11 +2,13 @@
 
     python -m splat_sam3_seg.cli segment scene.ply --text excavator --fill
     python path/to/cli.py fill scene_rest.ply scene_excavator.ply --out scene_filled.ply
+    python -m splat_sam3_seg.cli segment scene.ply --text excavator --sog
 
 `segment` renders views, asks SAM3 through ComfyUI, votes and cleans up like the addon's
 Segment Splat, then writes the segment (or one file per instance), the rest of the scene and,
 with --fill, the rest with the ground repaired. `fill` is the ground repair alone (numpy only).
-Settings that are not exposed take the addon's defaults (props.py). See HEADLESS.md.
+With --sog every PLY also gets a .sog next to it, made by an outside converter (Node.js, see
+--convert-command). Settings that are not exposed take the addon's defaults (props.py). See HEADLESS.md.
 """
 import argparse
 import json
@@ -17,16 +19,16 @@ import time
 import numpy as np
 
 if __package__:
-    from . import cleanup, comfy, core, groundfill, locators, plyio
+    from . import cleanup, comfy, core, export, groundfill, locators, plyio
 else:       # run as a file: register this folder as a package, whatever the folder is called
     import importlib
     import types
     _pkg = types.ModuleType("splat_sam3_headless")
     _pkg.__path__ = [os.path.dirname(os.path.abspath(__file__))]
     sys.modules[_pkg.__name__] = _pkg
-    cleanup, comfy, core, groundfill, locators, plyio = (
+    cleanup, comfy, core, export, groundfill, locators, plyio = (
         importlib.import_module(f"{_pkg.__name__}.{m}")
-        for m in ("cleanup", "comfy", "core", "groundfill", "locators", "plyio"))
+        for m in ("cleanup", "comfy", "core", "export", "groundfill", "locators", "plyio"))
 
 # file frame -> working frame (Z up), rows: working = R @ file. -y is the frame the SuperSplat
 # Blender importer gives a 3DGS file (its matrix_world), so results match the addon's.
@@ -103,6 +105,22 @@ def _write(path, s, log):
     plyio.write(tmp, s)
     os.replace(tmp, path)
     log(f"wrote {path}: {len(s):,} splats")
+
+
+def _convert(paths, args, log):
+    """Write a .sog next to each PLY with the outside converter (export.convert). Returns
+    ({ply: sog}, None), or what was converted so far and the reason it stopped. The PLYs stay."""
+    done = {}
+    for path in paths:
+        dst = os.path.splitext(path)[0] + ".sog"
+        log(f"converting {path} to SOG")
+        try:
+            export.convert(args.convert_command, path, dst)
+        except (FileNotFoundError, RuntimeError) as e:
+            return done, f"SOG export failed for {path}: {e} (the PLY files were written)"
+        done[path] = dst
+        log(f"wrote {dst}: {os.path.getsize(dst) / 1e6:.1f} MB")
+    return done, None
 
 
 def _fill_one(scene, obj, R, args, log):
@@ -227,10 +245,12 @@ def cmd_segment(args, log):
     base_out = os.path.join(out_dir, stem)
     report = []
     pieces = []
+    plys = []
     for oname, m in objs:
         path = f"{base_out}_{oname}.ply"
         piece = s.take(m)
         _write(path, piece, log)
+        plys.append(path)
         pieces.append((oname, piece))
         fit = locators.fit_box(pos[m], alpha[m])
         yaw = fit["yaw"]
@@ -241,6 +261,7 @@ def cmd_segment(args, log):
                        "box_axes": [_r(a) for a in axes @ R]})
     rest = s.take(~mine)
     _write(f"{base_out}_rest.ply", rest, log)
+    plys.append(f"{base_out}_rest.ply")
 
     fill_stats = None
     if args.fill:
@@ -248,6 +269,16 @@ def cmd_segment(args, log):
         filled, fill_stats = _fill_all(rest, pieces, R, args, log, base_out)
         log.stage("write")
         _write(f"{base_out}_filled.ply", filled, log)
+        plys.append(f"{base_out}_filled.ply")
+
+    sogs, sog_error = {}, None
+    if args.sog:
+        log.stage("sog")
+        sogs, sog_error = _convert(plys, args, log)
+        for entry in report:
+            sog = sogs.get(os.path.join(out_dir, entry["file"]))
+            if sog:
+                entry["sog"] = os.path.basename(sog)
 
     times = log.done()
     result = {
@@ -263,6 +294,8 @@ def cmd_segment(args, log):
     }
     with open(os.path.join(out_dir, "result.json"), "w") as fh:
         json.dump(result, fh, indent=1)
+    if sog_error:
+        raise Failed(sog_error)
     log(f"done in {times['total']:.1f}s; result.json in {out_dir}")
 
 
@@ -277,11 +310,17 @@ def cmd_fill(args, log):
     filled, stats = _fill_all(scene, objs, R, args, log, base)
     log.stage("write")
     _write(args.out, filled, log)
+    sog_error = None
+    if args.sog:
+        log.stage("sog")
+        _, sog_error = _convert([args.out], args, log)
     times = log.done()
     if args.json:
         with open(args.json, "w") as fh:
             json.dump({"scene": os.path.abspath(args.scene), "up": args.up, "input": len(scene),
                        "output": len(filled), "fill": stats, "seed": args.seed, "timings_s": times}, fh, indent=1)
+    if sog_error:
+        raise Failed(sog_error)
     log(f"done in {times['total']:.1f}s")
 
 
@@ -300,6 +339,16 @@ def _fill_options(p):
                    help="also write the splats removed from above the ground, as <name>_under.ply")
 
 
+def _sog_options(p):
+    g = p.add_argument_group("SOG export (optional, needs Node.js 22 or later)")
+    g.add_argument("--sog", action="store_true",
+                   help="also write a .sog with the same name next to each output PLY, with an outside "
+                        "converter (the first run downloads it); the PLYs are kept if that fails")
+    g.add_argument("--convert-command", default=export.CONVERT_COMMAND, metavar="CMD",
+                   help="the converter: {input} is replaced by the PLY and {output} by the .sog "
+                        "(default: %(default)s)")
+
+
 def build_parser():
     up = ("up axis of the files: one of " + ", ".join(UP) + " (default -y: the Y-down frame of 3DGS "
           "training output, as the SuperSplat Blender importer reads it)")
@@ -314,7 +363,8 @@ def build_parser():
 
     s = sub.add_parser("segment", parents=[common], help="text prompt -> object PLY(s), rest PLY, optional ground fill",
                        description="Writes <scene>_<name>.ply (or one per instance), <scene>_rest.ply, "
-                                   "with --fill <scene>_filled.ply, and result.json, into --out-dir.")
+                                   "with --fill <scene>_filled.ply, and result.json, into --out-dir. "
+                                   "--sog adds a .sog next to each PLY.")
     s.add_argument("scene", help="3DGS PLY (binary little endian)")
     s.add_argument("--text", required=True, help="what to segment; comma-separate synonyms")
     s.add_argument("--negative", default="", help="things that must not be in the segment, comma separated")
@@ -333,6 +383,7 @@ def build_parser():
     g.add_argument("--resolution", type=int, default=1024, help="view size in pixels (default %(default)s)")
     g.add_argument("--timeout", type=float, default=600.0, help="seconds per ComfyUI job (default %(default)s)")
     _fill_options(s)
+    _sog_options(s)
     s.set_defaults(func=cmd_segment)
 
     f = sub.add_parser("fill", parents=[common], help="ground repair only (numpy, no ComfyUI or GPU)",
@@ -344,6 +395,7 @@ def build_parser():
     f.add_argument("--json", help="also write a summary (counts, timings) to this file")
     f.add_argument("--up", choices=list(UP), default="-y", help=up)
     _fill_options(f)
+    _sog_options(f)
     f.set_defaults(func=cmd_fill)
     return ap
 

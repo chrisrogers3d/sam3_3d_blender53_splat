@@ -23,7 +23,7 @@ The repository root is the add-on package itself: Blender loads it as `splat_sam
 | `cleanup.py`, `groundfill.py`, `locators.py` | Label cleanup, ground repair, box fitting; numpy, no `bpy` in the math |
 | `comfy.py` | ComfyUI HTTP client |
 | `plyio.py`, `pngio.py` | PLY and PNG read/write, numpy only |
-| `export.py` | Export PLY and USD: moving splats into another frame (with SH rotation) and writing the files; numpy, `pxr` only for USD |
+| `export.py` | Export PLY and USD: moving splats into another frame (with SH rotation) and writing the files; numpy, `pxr` only for USD. `convert()` runs the outside SOG converter |
 | `cli.py` | Command line without Blender; see `HEADLESS.md` |
 | `scripts/build_release.py` | Builds the release ZIP |
 | `docs/` | Working notes, listed below |
@@ -81,3 +81,5 @@ The ZIP holds the top-level `.py` files plus `LICENSE`, `README.md`, `INSTALL.md
 - Label a feature "(experimental)" in the UI and README until it has been tested on more
   than one scene, and describe it by what it does, not by what it resembles.
 - The README is edited by hand by the owner. Make small, targeted edits to it.
+- Optional outside tools are run as a command set in the preferences, never imported or
+  bundled, so the add-on keeps no required dependencies beyond Blender and numpy.
