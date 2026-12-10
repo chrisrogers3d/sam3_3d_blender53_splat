@@ -94,6 +94,28 @@ def frame_distance(radius, lens, width, height, perspective):
     return radius / math.sin(math.atan(half)) if perspective else 2.0 * radius / (36.0 / lens * short)
 
 
+def camera_frame_target(mw, target, radius, frame, ortho=False, ortho_scale=1.0):
+    """Where a camera must sit so that `target` is the center of its frame and a sphere of `radius` around
+    it just fits. `mw` is the camera's world matrix, `frame` the four corners from Camera.view_frame(scene=...)
+    (camera space; they carry the sensor fit, render aspect and lens shift). The rotation is kept.
+    Returns (new world location, new ortho_scale or None). Perspective: the camera backs off along the ray
+    through the frame center until the sphere touches the nearest frustum plane. Orthographic: the camera
+    keeps its depth to the target and ortho_scale is set so the sphere fits the narrower side."""
+    r = mw.to_3x3().normalized()                      # what the camera view uses: axes normalized, scale dropped
+    if ortho:
+        x0, x1 = min(c[0] for c in frame), max(c[0] for c in frame)
+        y0, y1 = min(c[1] for c in frame), max(c[1] for c in frame)
+        depth = -(r.inverted() @ (Vector(target) - mw.translation)).z
+        k = radius / (min(x1 - x0, y1 - y0) * 0.5)
+        return Vector(target) - r @ Vector(((x0 + x1) * 0.5 * k, (y0 + y1) * 0.5 * k, -depth)), ortho_scale * k
+    x0, x1 = min(c[0] / -c[2] for c in frame), max(c[0] / -c[2] for c in frame)   # tangents at unit depth
+    y0, y1 = min(c[1] / -c[2] for c in frame), max(c[1] / -c[2] for c in frame)
+    u = Vector(((x0 + x1) * 0.5, (y0 + y1) * 0.5, -1.0))          # ray through the frame center
+    near = min(n.dot(u) / n.length for n in (Vector((1, 0, x0)), Vector((-1, 0, -x1)),
+                                             Vector((0, 1, y0)), Vector((0, -1, -y1))))
+    return Vector(target) - r @ (u * (radius / near)), None
+
+
 def pickable_points(obj, st):
     """Object-local positions of the splats worth clicking (opaque enough)."""
     pc = obj.data
@@ -253,18 +275,29 @@ class SPLATSAM_OT_pick(_NotPicking, bpy.types.Operator):
 
 class SPLATSAM_OT_focus_click(_NotPicking, bpy.types.Operator):
     """Zoom to Click: the next click on a splat frames the area around it (assign a hotkey in
-    the add-on preferences). Esc / right-click cancels. Navigation passes through while waiting"""
+    the add-on preferences). In camera view with Lock Camera to View on, the camera object moves.
+    Esc / right-click cancels. Navigation passes through while waiting"""
     bl_idname = "splat_sam3.focus_click"
     bl_label = "Zoom to Click"
+    bl_options = {"REGISTER", "UNDO"}
 
     def invoke(self, context, event):
         if context.area is None or context.area.type != "VIEW_3D":
             self.report({"WARNING"}, "Run from the 3D viewport")
             return {"CANCELLED"}
         rv = context.space_data.region_3d
+        self._cam = None                                   # camera object name when moving the camera
         if rv.view_perspective == "CAMERA":
-            self.report({"WARNING"}, "Leave camera view first")
-            return {"CANCELLED"}
+            sp = context.space_data
+            cam = sp.camera or context.scene.camera
+            if not sp.lock_camera:
+                self.report({"WARNING"}, "In camera view, turn on View > Lock Camera to View (the camera will move), "
+                                         "or leave camera view")
+                return {"CANCELLED"}
+            if cam is None or cam.type != "CAMERA":
+                self.report({"WARNING"}, "No camera to move")
+                return {"CANCELLED"}
+            self._cam = cam.name
         obj = _pc(context)
         st = context.scene.splat_sam3
         self._pos = pickable_points(obj, st)
@@ -313,6 +346,17 @@ class SPLATSAM_OT_focus_click(_NotPicking, bpy.types.Operator):
             t0, (loc0, d0), (loc1, d1) = self._anim
             t = min((time.time() - t0) / 0.25, 1.0)
             k = t * t * (3 - 2 * t)
+            if self._cam is not None:                      # camera view: ease the camera object, d is ortho_scale
+                cam = bpy.data.objects.get(self._cam)
+                if cam is None:
+                    return self._end(context, {"CANCELLED"})
+                mw = cam.matrix_world.copy()
+                mw.translation = loc0.lerp(loc1, k)
+                cam.matrix_world = mw
+                if d1 is not None:
+                    cam.data.ortho_scale = d0 + (d1 - d0) * k
+                self._area.tag_redraw()
+                return self._end(context, {"FINISHED"}) if t >= 1.0 else {"RUNNING_MODAL"}
             self._rv3d.view_location = loc0.lerp(loc1, k)
             self._rv3d.view_distance = d0 + (d1 - d0) * k
             self._area.tag_redraw()
@@ -333,6 +377,17 @@ class SPLATSAM_OT_focus_click(_NotPicking, bpy.types.Operator):
                 return {"RUNNING_MODAL"}
             rv = self._rv3d
             sp = context.space_data
+            if self._cam is not None:
+                cam = bpy.data.objects.get(self._cam)
+                if cam is None:
+                    return self._end(context, {"CANCELLED"})
+                cd = cam.data
+                loc1, scale1 = camera_frame_target(cam.matrix_world, obj.matrix_world @ Vector(co), self._radius,
+                                                   cd.view_frame(scene=context.scene), cd.type == "ORTHO", cd.ortho_scale)
+                self._anim = (time.time(), (cam.matrix_world.translation.copy(), cd.ortho_scale), (loc1, scale1))
+                self._timer = context.window_manager.event_timer_add(0.01, window=context.window)
+                self._area.header_text_set(None)
+                return {"RUNNING_MODAL"}
             dist = frame_distance(self._radius, sp.lens, r.width, r.height, rv.is_perspective)
             self._anim = (time.time(), (rv.view_location.copy(), rv.view_distance),
                           (obj.matrix_world @ Vector(co), dist))
