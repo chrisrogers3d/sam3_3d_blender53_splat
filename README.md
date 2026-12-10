@@ -13,6 +13,7 @@ Main Features:
 - segment by positive and negative text prompt or with just clicks on 3d splats
 - refine with positive and negative clicks in 3d space on splats
 - finish edit with convex hull from positive clicks
+- export to PLY for Unreal or USD for Isaac (Blender 5.3 doesn't export splats)
 
 Future possibilities:
 
@@ -381,7 +382,7 @@ and **Reload Local Addon** for trying code changes without restarting Blender.
 
 At the bottom of **Display**. Press **Scene Lights (experimental)** and the lights in the
 Blender scene shine on the splat and cast shadows on it, in EEVEE and Cycles. Press it again
-to go back to the splat as captured.
+to go back to the splat as captured. The viewport mode must be on "Viewport Shading: Rendered" for EEVEE and Cycles. Cycles can use DLSS denoising.
 
 ![A splat of a race car with its engine cover raised, lit by one point light placed off to the side: most of the car is dark](https://chrisrogers3d.graphics/sam3_splat/scene_lights_car_a.jpg)
 
@@ -389,10 +390,7 @@ to go back to the splat as captured.
 
 ![A truck yard splat drawn as plain gray points and lit by a sun light: the trucks and the ground take light and cast shadows](https://chrisrogers3d.graphics/sam3_splat/scene_lights_points.jpg)
 
-![The truck yard in EEVEE with one point light near the ground: the trucks stay splats, are lit by it, and a truck bed is in shadow](https://chrisrogers3d.graphics/sam3_splat/scene_lights_trucks_b.jpg)
-
-The gray image shows the whole scene drawn as **Points**. In the colored one the ground is
-drawn as Points and the trucks as splats.
+The gray image shows the whole scene drawn as **Points**.
 
 - It acts on the selected splats, or on every splat in the scene when none is selected.
 - **Amount** blends between the captured look (0) and scene lights only (1).
