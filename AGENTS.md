@@ -23,6 +23,7 @@ The repository root is the add-on package itself: Blender loads it as `splat_sam
 | `cleanup.py`, `groundfill.py`, `locators.py` | Label cleanup, ground repair, box fitting; numpy, no `bpy` in the math |
 | `comfy.py` | ComfyUI HTTP client |
 | `plyio.py`, `pngio.py` | PLY and PNG read/write, numpy only |
+| `export.py` | Export PLY and USD: moving splats into another frame (with SH rotation) and writing the files; numpy, `pxr` only for USD |
 | `cli.py` | Command line without Blender; see `HEADLESS.md` |
 | `scripts/build_release.py` | Builds the release ZIP |
 | `docs/` | Working notes, listed below |

@@ -162,12 +162,13 @@ The end goal is splats in USD files that Omniverse and other tools load.
 - No convention was found, in USD, PLY, SPZ or glTF, for roughness, metallic or normals
   per splat. The glTF extension KHR_gaussian_splatting says the material must be ignored.
   Custom primvars are valid USD, but no tool is known to read them.
-- Blender 5.3 imports USD splats and reportedly has no splat export. This comes from two
-  news articles; the official Blender pages could not be opened. Check in Blender first.
+- Blender 5.3 imports USD splats and has no splat export. Checked in Blender on
+  2026-12-10: its USD export writes a splat as plain `Points` without the color. The
+  owner found that its PLY export writes nothing.
 
-What follows: a USD exporter for segmented, extracted splats would fill a gap. Scene
-Lights and materials cannot travel to Omniverse as data today; a lit look would have to be
-baked into the splat colors before export.
+Done since: version 0.6.0 adds Export USD and Export PLY (`export.py`). A car exported to
+USD loaded in Isaac Sim 6.2. Scene Lights and materials still cannot travel to Omniverse
+as data; a lit look would have to be baked into the splat colors before export.
 
 ## Plans for de-lighting (removing the captured light)
 
