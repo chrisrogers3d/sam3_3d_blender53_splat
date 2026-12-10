@@ -121,6 +121,19 @@ The addon works on a Gaussian splat that is a point cloud object with `radiance:
 prompt and press **Segment Splat**. A colored overlay on the splat means everything works.
 The views and masks of the run are in the work folder (**Open Work Folder** under Stats).
 
+## Export SOG (optional)
+
+Only the **Export SOG** button needs this; everything else works without it. It runs
+PlayCanvas's splat-transform through `npx`, so Node.js 22 or later has to be installed. Ask
+the user before installing it. Check:
+
+```
+npx --version
+```
+
+It prints a version number. The first export downloads splat-transform. If the check
+fails, the button reports it and the rest of the addon is not affected.
+
 ## If a step fails
 
 | Symptom | Cause |

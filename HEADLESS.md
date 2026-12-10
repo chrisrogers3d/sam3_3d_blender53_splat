@@ -12,6 +12,7 @@ It suits a render farm or batch job. It uses the same code as the addon (`core`,
   The GPU work happens in ComfyUI; the command itself is CPU and numpy.
 - Input: standard 3D Gaussian Splatting PLY, binary little endian, SH bands 0 to 3. Compressed
   (SuperSplat `.compressed.ply`), SOG, SPZ and ASCII files are not read: convert them first.
+- `--sog` (writing SOG files) also needs Node.js 22 or later; see [SOG export](#sog-export).
 
 Run it as a module from the folder above the addon, or as a file:
 
@@ -35,11 +36,13 @@ cleanup, and writes into `out/`:
 | `excavator_site_rest.ply` | the scene without the segment |
 | `excavator_site_filled.ply` | with `--fill`: the rest with the ground repaired under each object |
 | `excavator_site_<object>_under.ply` | with `--leftovers`: splats the fill removed from above the ground |
+| `excavator_site_excavator.sog`, `_rest.sog`, `_filled.sog` | with `--sog`: a SOG file next to each PLY above, except the `_under` ones; listed in `result.json` under each object as `sog` |
 | `result.json` | counts, settings, wall time per stage, and per object its center, box center, half extents, yaw and box axes |
 | `excavator_site_sam3/<run>/` | the rendered views and SAM3 masks, for checking a result |
 
 Useful options: `--negative` (things that must not be in the segment), `--confidence`,
-`--min-opacity`, `--azimuths`, `--resolution`, `--comfy URL`, and the fill options below.
+`--min-opacity`, `--azimuths`, `--resolution`, `--comfy URL`, `--sog`, `--convert-command`, and
+the fill options below.
 Everything else takes the addon's defaults.
 
 ## fill
@@ -50,8 +53,23 @@ python -m splat_sam3_seg.cli fill excavator_site_rest.ply excavator_site_excavat
 
 Ground repair only, the addon's Fill Ground: removes what is left above and under each object's
 footprint and covers it with ground patches copied from nearby. Options: `--margin`,
-`--no-shadow`, `--shadow-level`, `--recolor`, `--seed`, `--leftovers`, `--json FILE`.
-All files must share one frame, as the outputs of `segment` do.
+`--no-shadow`, `--shadow-level`, `--recolor`, `--seed`, `--leftovers`, `--json FILE`, `--sog`,
+`--convert-command`. All files must share one frame, as the outputs of `segment` do.
+
+## SOG export
+
+```
+python -m splat_sam3_seg.cli fill excavator_site_rest.ply excavator_site_excavator.ply --out filled.ply --sog
+```
+
+`--sog` (on `segment` and `fill`) also writes a `.sog` with the same name next to each output
+PLY (`filled.sog` here), the small web format of PlayCanvas and SuperSplat. It is optional and
+the tool needs nothing extra without it. The conversion is done by an outside program, by
+default `npx --yes @playcanvas/splat-transform@latest -w {input} {output}`, which needs
+Node.js 22 or later; the first run downloads splat-transform. Use `--convert-command` to run
+another command: `{input}` is replaced by the PLY and `{output}` by the `.sog` file, and the
+program picks the format from the extension. SOG is lossy. If the program is missing or fails,
+the command prints why and exits with 1, and the PLY files already written stay.
 
 ## Frames
 

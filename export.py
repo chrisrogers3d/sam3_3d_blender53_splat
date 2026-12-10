@@ -1,7 +1,8 @@
 """Getting splats out: move them into another frame and write a standard 3DGS PLY or a USD
 file with OpenUSD's ParticleField3DGaussianSplat prims.
 
-Pure numpy, no bpy; write_usd() also needs the pxr module (bundled with Blender). A splat set is a dict of arrays:
+Pure numpy, no bpy; write_usd() also needs the pxr module (bundled with Blender).
+convert() hands a PLY to an outside program for formats this module does not write (SOG). A splat set is a dict of arrays:
   pos (n,3)  dc (n,3) SH DC term  alpha (n,) 0..1  scale (n,3) linear sigma
   rot (n,4) w x y z  sh (n,k,3) higher SH coefficients, k = 0, 3, 8 or 15
 
@@ -9,9 +10,21 @@ transform() applies a rotation, uniform scale and translation to all of it, incl
 view-dependent color: the SH coefficients are rotated with the splats, so a turned object
 keeps its highlights on the right side.
 """
+import os
+import shlex
+import shutil
+import subprocess
+
 import numpy as np
 
 from . import plyio
+
+# Converter for formats written by an outside program. The add-on does not depend on it: the
+# command only runs when the user exports one of those formats. {input} is a standard 3DGS
+# PLY, {output} the file to write; splat-transform picks the format from its extension.
+CONVERT_COMMAND = "npx --yes @playcanvas/splat-transform@latest -w {input} {output}"
+CONVERT_HELP = ("Install Node.js 22 or later (https://nodejs.org), or set another command in the "
+                "add-on preferences")
 
 # World (Blender, Z up) -> file frame, by the file's up axis. All are rotations.
 UP = {
@@ -193,3 +206,35 @@ def write_usd(path, items, sh=True):
 def _identifier(name):
     out = "".join(c if c.isalnum() or c == "_" else "_" for c in name) or "splat"
     return "_" + out if out[0].isdigit() else out
+
+
+def convert(command, src, dst, timeout=None):
+    """Run the converter command on the PLY src to make dst. The command is a template with
+    {input} and {output}. Returns the program's output text. Raises FileNotFoundError when
+    the program is not installed and RuntimeError when it fails or writes nothing."""
+    args = shlex.split(command, posix=os.name != "nt")
+    if os.name == "nt":
+        args = [a[1:-1] if len(a) > 1 and a[0] == a[-1] and a[0] in "\"'" else a for a in args]
+    if not args or not any("{input}" in a for a in args) or not any("{output}" in a for a in args):
+        raise RuntimeError("the converter command needs {input} and {output} in it")
+    exe = shutil.which(args[0])
+    if exe is None:
+        raise FileNotFoundError("'%s' was not found. %s" % (args[0], CONVERT_HELP))
+    args = [exe] + [a.replace("{input}", str(src)).replace("{output}", str(dst)) for a in args[1:]]
+    if os.path.exists(dst):
+        os.remove(dst)
+    try:
+        r = subprocess.run(args, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=timeout, stdin=subprocess.DEVNULL,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        if os.path.exists(dst):
+            os.remove(dst)
+        raise RuntimeError("the converter did not finish in %d s" % timeout)
+    out = (r.stdout or "") + (r.stderr or "")
+    if r.returncode != 0 and os.path.exists(dst):
+        os.remove(dst)                              # do not leave a half-written file
+    if r.returncode != 0 or not os.path.exists(dst):
+        tail = " | ".join(line.strip() for line in out.strip().splitlines()[-4:]) or "no output"
+        raise RuntimeError("the converter failed (exit code %d): %s" % (r.returncode, tail))
+    return out

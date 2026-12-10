@@ -16,10 +16,11 @@ except ImportError:          # core / comfy / pngio are usable outside Blender
 if bpy is not None:
     if "ops" in locals():
         import importlib
-        for _m in (pngio, core, cleanup, groundfill, comfy, splatio, props, draw, locators, ops, ui, keymap, about):  # noqa: F821
+        for _m in (pngio, plyio, export, core, cleanup, groundfill, comfy, splatio, props, draw, locators, ops, ui, keymap, about):  # noqa: F821
             importlib.reload(_m)
     else:
-        from . import about, cleanup, comfy, core, draw, groundfill, keymap, locators, ops, pngio, props, splatio, ui
+        from . import (about, cleanup, comfy, core, draw, export, groundfill, keymap, locators, ops, plyio, pngio, props,
+                       splatio, ui)
 
     _modules = (about, props, draw, ops, locators, ui, keymap)
 
