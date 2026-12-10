@@ -384,13 +384,33 @@ At the bottom of **Display**. Press **Scene Lights (experimental)** and the ligh
 Blender scene shine on the splat and cast shadows on it, in EEVEE and Cycles. Press it again
 to go back to the splat as captured. The viewport mode must be on "Viewport Shading: Rendered" for EEVEE and Cycles. Cycles can use DLSS denoising.
 
+[![A splat of an old linotype machine against a brick wall, with Scene Lights on and a shadow cast behind the machine](https://chrisrogers3d.graphics/sam3_splat/scene_lights_linotype.jpg)](https://chrisrogers3d.graphics/sam3_splat/scene_lights_linotype.webm)
+
+Click the image for a 5 second video of a moving light being changed from a point light to a spotlight in EEVEE. The linotype splat is ["Antique Machinery - Goldfield Ghost Town, Apache Junction, Arizona"](https://superspl.at/scene/4a82a2ef) by Paolo Tosolini ([@tosolini](https://superspl.at/user/tosolini)), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).   Chris: At my first job in a printshop there was a Linotype, but it wasnt as old as this one.
+
 ![A splat of a race car with its engine cover raised, lit by one point light placed off to the side: most of the car is dark](https://chrisrogers3d.graphics/sam3_splat/scene_lights_car_a.jpg)
 
 ![The same splat with the point light moved into the engine bay: the engine and the cover's struts are lit](https://chrisrogers3d.graphics/sam3_splat/scene_lights_car_b.jpg)
 
 ![A truck yard splat drawn as plain gray points and lit by a sun light: the trucks and the ground take light and cast shadows](https://chrisrogers3d.graphics/sam3_splat/scene_lights_points.jpg)
 
-The gray image shows the whole scene drawn as **Points**.
+The gray image shows the whole scene drawn as **Points**. It shows how this works: every
+splat is a small flat disc that faces some direction, and the lights shade those discs.
+
+**How it works.** A splat normally acts like a tiny glowing sticker: it shows the color
+that was captured and ignores the lights in the scene. Scene Lights makes each sticker
+partly glowing and partly painted:
+
+1. Each splat's base color is copied into a point attribute, `sam3_color`.
+2. The splat gets a material that feeds that color into two shaders: an Emission shader,
+   which glows with the color whatever the lights do, and a Diffuse shader, which is matte
+   paint of that color and only shows where a light hits it.
+3. **Amount** mixes the two. At 0 it is all glow, the captured look. At 1 it is all paint,
+   black where no light reaches.
+4. Blender supplies the direction each splat faces: it uses the splat's thinnest axis,
+   turned toward the viewer. The addon adds nothing there.
+
+Many splats are soft and partly see-through, so lit surfaces can look speckled up close.
 
 - It acts on the selected splats, or on every splat in the scene when none is selected.
 - **Amount** blends between the captured look (0) and scene lights only (1).
@@ -527,3 +547,5 @@ Thanks to [SuperSplat](https://github.com/playcanvas/supersplat) (PlayCanvas) fo
 editor and hosting at [superspl.at](https://superspl.at). The example splats were brought
 into Blender with the
 [SuperSplat Blender addon](https://github.com/playcanvas/supersplat-blender-extension).
+
+The linotype splat in the Scene Lights section is by Paolo Tosolini ([@tosolini](https://superspl.at/user/tosolini)), CC BY 4.0. 
