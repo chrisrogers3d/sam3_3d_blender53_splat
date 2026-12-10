@@ -1,7 +1,7 @@
 # Experiments
 
 Scratch tests kept for reference. Experimental: not part of the addon, not maintained,
-no error handling. Results are written up in `TEST_RESULTS.md` at the repo root.
+no error handling. Results are written up in `docs/TEST_RESULTS.md`.
 
 All of them run outside Blender with any Python that has numpy, against a running ComfyUI
 (127.0.0.1:8188) with the native SAM3 nodes and `sam3.1_multiplex_fp16.safetensors`.

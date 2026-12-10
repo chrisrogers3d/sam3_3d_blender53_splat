@@ -11,6 +11,7 @@ PALETTE = [(1.0, 0.6, 0.0), (0.0, 0.25, 1.0), (0.0, 0.8, 0.05), (1.0, 0.02, 0.02
 LIGHTS_MAT = "SAM3 Scene Lights"
 LIGHTS_ATTR = "sam3_color"
 LIGHTS_NODE = "Scene Lights Amount"
+LIGHTS_SURF = "sam3_surface"            # per splat: (roughness, metallic, unused)
 
 
 def _lights_amount(self, context):
@@ -234,6 +235,12 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
                                   update=_lights_amount,
                                   description="0 shows the splats as captured, 1 lights them only with the "
                                               "lights in the scene")
+    lights_roughness: FloatProperty(name="Roughness", default=1.0, min=0, max=1, subtype="FACTOR",
+                                     description="Roughness to set: lower values give the lit splats a "
+                                                 "highlight. Press Set on Segment or Set on Object to use it")
+    lights_metallic: FloatProperty(name="Metallic", default=0.0, min=0, max=1, subtype="FACTOR",
+                                    description="Metallic to set: higher values make the lit splats reflect "
+                                                "like metal. Press Set on Segment or Set on Object to use it")
     fill_keep_junk: BoolProperty(name="Keep Leftovers", default=True,
                                  description="Put the splats removed from above the ground into a hidden "
                                              "object named after the extracted one, ending in _under")

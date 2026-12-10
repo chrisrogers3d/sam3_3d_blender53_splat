@@ -24,7 +24,7 @@ Future possibilities:
   in the Display section lets the lights in the Blender scene shine on a splat and cast
   shadows on it, in EEVEE and Cycles. This is not true relighting: the sun and shadows from
   the capture stay baked into the colors, and the new light is added on top. Plans for
-  removing the captured light are in [LIGHTING_NOTES.md](LIGHTING_NOTES.md)
+  removing the captured light are in [docs/LIGHTING_NOTES.md](docs/LIGHTING_NOTES.md)
 - [ ] Automating more of the interior removal (clicks have more spatial weight, so text could add
   clicks)
 - [ ] Partitioning objects (I tried particulate on the Timberjack)
@@ -368,6 +368,11 @@ drawn as Points and the trucks as splats.
 
 - It acts on the selected splats, or on every splat in the scene when none is selected.
 - **Amount** blends between the captured look (0) and scene lights only (1).
+- **Roughness** and **Metallic** are values you hand out. **Set on Object** gives them to
+  every splat of the selected objects. **Set on Segment** gives them only to the active
+  segment of a segmentation result, so you can segment "glass" or "chrome" and make just
+  that part shiny. Lower the roughness for a highlight; the highlight is speckled, because
+  each splat has its own direction.
 - It shows in **Rendered** view, and the scene needs at least one light. With no light the
   splats render black.
 - The splat stays a splat. Switching it off removes everything it added.
@@ -376,7 +381,7 @@ This adds light; it does not remove any. The sun and shadows from the capture st
 into the colors, so new shadows appear next to the old ones. It suits a headlight or work
 light, a change of mood, or a shadow from an object you add to the scene. The view-dependent
 color of the capture is not used while it is on. What it does underneath, and the plans for
-removing the captured light, are in [LIGHTING_NOTES.md](LIGHTING_NOTES.md).
+removing the captured light, are in [docs/LIGHTING_NOTES.md](docs/LIGHTING_NOTES.md).
 
 ## Headless (no Blender)
 
@@ -430,8 +435,9 @@ property `sam3_run`.
 Extracted objects carry the object property `sam3_removed_from` (the splat they were taken
 out of) and, once Ground Fill has run under them, `sam3_ground_filled`.
 
-While Scene Lights is on, a splat also has a `sam3_color` attribute (its base color) and
-the shared material `SAM3 Scene Lights`. Both are removed when it is switched off.
+While Scene Lights is on, a splat also has a `sam3_color` attribute (its base color), a
+`sam3_surface` attribute (roughness, metallic) and the shared material `SAM3 Scene Lights`.
+All three are removed when it is switched off.
 
 ## How it works
 
@@ -473,14 +479,14 @@ Blender.
   from under a vehicle can stay behind. [Ground Fill](#ground-fill-experimental) is a
   first answer for flat and gently sloped ground. Steep or patterned ground, and deciding
   which leftover splats belong to the vehicle, are still open; notes are in
-  [FEATURE_NOTES.md](FEATURE_NOTES.md).
+  [docs/FEATURE_NOTES.md](docs/FEATURE_NOTES.md).
 - **Touching objects** of the same kind can come out as one instance.
 - **Per-view prompting.** Each view is prompted on its own, so a prompt that is ambiguous
   in some views gives a soft vote there. The cleanup settles most of it.
 - **Speed** depends on the number of views, the resolution and the number of prompts.
 
 Measured results on real scenes, including what failed, are in
-[TEST_RESULTS.md](TEST_RESULTS.md).
+[docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
 
 ## Older ComfyUI setups
 

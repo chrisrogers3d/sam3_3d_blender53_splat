@@ -367,6 +367,16 @@ class SPLATSAM_PT_display(_Child, bpy.types.Panel):
         sub = row.row(align=True)
         sub.enabled = on
         sub.prop(st, "lights_amount", slider=True)
+        row = lay.row(align=True)
+        row.enabled = on
+        row.prop(st, "lights_roughness", slider=True)
+        row.prop(st, "lights_metallic", slider=True)
+        row = lay.row(align=True)
+        row.enabled = on
+        sub = row.row(align=True)
+        sub.enabled = bool(obj and obj.type == "POINTCLOUD" and obj.data.attributes.get("sam3_label"))
+        sub.operator("splat_sam3.lights_surface", text="Set on Segment").scope = "SEGMENT"
+        row.operator("splat_sam3.lights_surface", text="Set on Object").scope = "OBJECT"
 
 
 class SPLATSAM_PT_settings(_Child, bpy.types.Panel):

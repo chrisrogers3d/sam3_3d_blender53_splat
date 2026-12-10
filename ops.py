@@ -9,7 +9,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty
 from mathutils import Vector
 
 from . import cleanup, comfy, core, draw, groundfill, locators, splatio
-from .props import PALETTE, LIGHTS_ATTR, LIGHTS_MAT, LIGHTS_NODE
+from .props import PALETTE, LIGHTS_ATTR, LIGHTS_MAT, LIGHTS_NODE, LIGHTS_SURF
 
 STATUS = {"running": False, "picking": False, "focus": False, "msg": "", "frac": 0.0, "elapsed": 0.0, "last": ""}
 FINISH_KEYS = "Right-click, Esc or Enter in the viewport"
@@ -1056,9 +1056,11 @@ def lights_on(obj):
 
 
 def _lights_material(amount):
-    """Captured color as emission, mixed with the same color lit by the scene's lights."""
+    """Captured color as emission, mixed with the same color lit by the scene's lights.
+    Roughness and metallic of the lit part come from the per-splat LIGHTS_SURF attribute."""
     mat = bpy.data.materials.get(LIGHTS_MAT)
-    if mat is not None and mat.node_tree and mat.node_tree.nodes.get(LIGHTS_NODE):
+    if (mat is not None and mat.node_tree and mat.node_tree.nodes.get(LIGHTS_NODE)
+            and mat.node_tree.nodes.get(LIGHTS_SURF)):
         return mat
     if mat is None:
         mat = bpy.data.materials.new(LIGHTS_MAT)
@@ -1070,8 +1072,16 @@ def _lights_material(amount):
     attr.location = (-500, 0)
     emit = nt.nodes.new("ShaderNodeEmission")
     emit.location = (-200, 120)
-    lit = nt.nodes.new("ShaderNodeBsdfDiffuse")
+    lit = nt.nodes.new("ShaderNodeBsdfPrincipled")      # Blender shades a splat with its thin axis as normal
     lit.location = (-200, -40)
+    surf = nt.nodes.new("ShaderNodeAttribute")
+    surf.name = surf.attribute_name = LIGHTS_SURF
+    surf.location = (-700, -200)
+    sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+    sep.location = (-450, -200)
+    nt.links.new(surf.outputs["Vector"], sep.inputs[0])
+    nt.links.new(sep.outputs["X"], lit.inputs["Roughness"])
+    nt.links.new(sep.outputs["Y"], lit.inputs["Metallic"])
     val = nt.nodes.new("ShaderNodeValue")
     val.name = val.label = LIGHTS_NODE
     val.location = (-200, 260)
@@ -1081,7 +1091,7 @@ def _lights_material(amount):
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     out.location = (280, 80)
     nt.links.new(attr.outputs["Color"], emit.inputs["Color"])
-    nt.links.new(attr.outputs["Color"], lit.inputs["Color"])
+    nt.links.new(attr.outputs["Color"], lit.inputs["Base Color"])
     nt.links.new(val.outputs[0], mix.inputs[0])
     nt.links.new(emit.outputs[0], mix.inputs[1])
     nt.links.new(lit.outputs[0], mix.inputs[2])
@@ -1106,7 +1116,8 @@ class SPLATSAM_OT_scene_lights(bpy.types.Operator):
         targets = lights_targets(context)
         turn_on = not all(lights_on(o) for o in targets)
         if turn_on:
-            mat = _lights_material(context.scene.splat_sam3.lights_amount)
+            st = context.scene.splat_sam3
+            mat = _lights_material(st.lights_amount)
             n = 0
             for o in targets:
                 base = splatio.read_attr(o.data, "radiance:base")
@@ -1115,6 +1126,8 @@ class SPLATSAM_OT_scene_lights(bpy.types.Operator):
                 col = np.ones((len(base), 4), np.float32)          # scene-linear, from the sRGB display color
                 col[:, :3] = np.clip(0.5 + core.SH_C0 * base[:, :3], 0, 1) ** 2.2
                 splatio.write_attr(o.data, LIGHTS_ATTR, "FLOAT_COLOR", col)
+                if o.data.attributes.get(LIGHTS_SURF) is None:
+                    _write_surface(o, None, st.lights_roughness, st.lights_metallic)
                 if not lights_on(o):
                     o.data.materials.append(mat)
                 o.data.update_tag()
@@ -1133,13 +1146,75 @@ class SPLATSAM_OT_scene_lights(bpy.types.Operator):
                 for i in reversed(range(len(mats))):
                     if mats[i] == mat:
                         mats.pop(index=i)
-                a = o.data.attributes.get(LIGHTS_ATTR)
-                if a is not None:
-                    o.data.attributes.remove(a)
+                for name in (LIGHTS_ATTR, LIGHTS_SURF):
+                    a = o.data.attributes.get(name)
+                    if a is not None:
+                        o.data.attributes.remove(a)
                 o.data.update_tag()
             if mat is not None and mat.users == 0:
                 bpy.data.materials.remove(mat)
             self.report({"INFO"}, "Scene Lights off for %d object(s)" % len(targets))
+        _redraw_all(context)
+        return {"FINISHED"}
+
+
+def _write_surface(obj, mask, roughness, metallic):
+    """Set roughness and metallic on the splats in mask (all of them when mask is None)."""
+    n = len(obj.data.points)
+    surf = splatio.read_attr(obj.data, LIGHTS_SURF)
+    if surf is None or mask is None:
+        surf = np.zeros((n, 3), np.float32)
+        mask = np.ones(n, bool)
+    surf[mask, 0] = roughness
+    surf[mask, 1] = metallic
+    splatio.write_attr(obj.data, LIGHTS_SURF, "FLOAT_VECTOR", surf)
+    obj.data.update_tag()
+    return int(mask.sum())
+
+
+class SPLATSAM_OT_lights_surface(bpy.types.Operator):
+    bl_idname = "splat_sam3.lights_surface"
+    bl_label = "Set Surface"
+    bl_description = "Give lit splats the Roughness and Metallic values above"
+    bl_options = {"REGISTER", "UNDO"}
+
+    scope: bpy.props.EnumProperty(items=[
+        ("SEGMENT", "Segment", "The splats of the active segment of the active object"),
+        ("OBJECT", "Object", "All splats of the selected objects that have Scene Lights on, "
+                             "or of every such object when none is selected"),
+    ], default="OBJECT")
+
+    @classmethod
+    def description(cls, context, properties):
+        if properties.scope == "SEGMENT":
+            return ("Give the splats of the active segment the Roughness and Metallic values above. "
+                    "Needs a segmentation result and Scene Lights on")
+        return ("Give all splats of the selected objects the Roughness and Metallic values above. "
+                "Acts on every object with Scene Lights on when none is selected")
+
+    @classmethod
+    def poll(cls, context):
+        return any(lights_on(o) for o in lights_targets(context)) and not STATUS["running"]
+
+    def execute(self, context):
+        st = context.scene.splat_sam3
+        if self.scope == "SEGMENT":
+            obj = _pc(context)
+            lab = _labels(obj) if obj is not None and lights_on(obj) else None
+            if lab is None:
+                self.report({"ERROR"}, "The active object needs Scene Lights on and a segmentation result")
+                return {"CANCELLED"}
+            n = _write_surface(obj, lab == obj.splat_sam3.index, st.lights_roughness, st.lights_metallic)
+            if not n:
+                self.report({"WARNING"}, "The active segment has no splats")
+                return {"CANCELLED"}
+            objs = 1
+        else:
+            targets = [o for o in lights_targets(context) if lights_on(o)]
+            n = sum(_write_surface(o, None, st.lights_roughness, st.lights_metallic) for o in targets)
+            objs = len(targets)
+        self.report({"INFO"}, "Roughness %.2f, metallic %.2f on %s splats in %d object(s)"
+                    % (st.lights_roughness, st.lights_metallic, format(n, ","), objs))
         _redraw_all(context)
         return {"FINISHED"}
 
@@ -1181,7 +1256,8 @@ class SPLATSAM_OT_open_workdir(bpy.types.Operator):
 
 classes = (SPLATSAM_OT_segment_add, SPLATSAM_OT_segment_remove, SPLATSAM_OT_points_clear,
            SPLATSAM_OT_pick, SPLATSAM_OT_focus_click, SPLATSAM_OT_check_server, SPLATSAM_OT_run, SPLATSAM_OT_select,
-           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_scene_lights, SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
+           SPLATSAM_OT_select_hull, SPLATSAM_OT_assign, SPLATSAM_OT_extract, SPLATSAM_OT_fill_ground, SPLATSAM_OT_scene_lights, SPLATSAM_OT_lights_surface,
+           SPLATSAM_OT_clear_result, SPLATSAM_OT_open_workdir, SPLATSAM_OT_cleanup)
 
 
 @bpy.app.handlers.persistent
