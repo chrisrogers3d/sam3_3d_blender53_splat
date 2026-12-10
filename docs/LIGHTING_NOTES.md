@@ -75,8 +75,34 @@ from the mesh that `extras/splat_to_mesh` builds. Not started.
 ## Materials: where this could go
 
 Now: hand-set values per segment (above). Tested headless on the excavator with a made-up
-segment (half of the splats): only that half changed, in Cycles and EEVEE. Not yet tried
-with a real SAM3 result for a material word such as "glass" or "chrome".
+segment (half of the splats): only that half changed, in Cycles and EEVEE.
+
+### Result on a real scene: a race car (2026-12-10)
+
+Run by the owner in the Blender 5.3 viewport, on a race car splat with glass, painted
+metal, bare metal and rubber. Judged by eye from one screenshot of the rear of the car.
+
+- Segmentation by material word worked well enough. SAM3 separated the materials on this
+  scene.
+- The look did not hold up. With Metallic at 1 the bare metal shows blotches and does not
+  read as shiny metal. Judged not worth pursuing in this form.
+
+Why, as far as we can tell (reasoning, not measured):
+
+- A metal look needs a reflection that moves smoothly over a curved surface. Each splat
+  has its own direction, so neighboring splats reflect different things. Patches that
+  happen to face the light sit next to patches that do not.
+- The capture's own highlights are baked into the splat colors. The metallic reflection
+  is tinted by that color, so old and new highlights stack.
+- The scene had little to reflect: lights and a plain world.
+
+What would have to come first: smoother normals (from a mesh, or averaged over neighbors)
+and a de-lit base color. Both are in the sections below. Until then, Roughness at
+moderate values gives a wet or satin look (seen on the truck group); Metallic is not
+useful.
+
+Status: the sliders and the Set on Segment / Set on Object buttons exist only on the
+`splat-normals` branch. The branch is kept and not merged.
 
 Ideas, none started:
 
