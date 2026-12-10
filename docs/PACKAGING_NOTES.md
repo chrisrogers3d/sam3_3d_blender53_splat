@@ -51,3 +51,23 @@ Not tested; from a web search on 2026-12-03.
 - https://radiancefields.com/supersplat-editor-3-7-lets-ai-agents-edit-splats
 - https://github.com/playcanvas/supersplat
 - https://developer.playcanvas.com/user-manual/splat-transform/collision/
+
+## Building the release ZIP
+
+```
+python scripts/build_release.py            # from the last commit
+python scripts/build_release.py v0.5.0     # from a tag
+python scripts/build_release.py --worktree # from the files on disk, for testing
+```
+
+It writes `dist/splat_sam3_seg-<version>.zip`, with the version taken from `bl_info`. The
+ZIP holds the top-level `.py` files plus `LICENSE`, `README.md`, `INSTALL.md` and
+`HEADLESS.md`, inside one `splat_sam3_seg` folder. `docs/`, `extras/` and `scripts/` are
+left out. Building twice from the same commit gives the same bytes.
+
+Checked on 2026-12-09: a build from the `v0.5.0` tag matches the published 0.5.0 ZIP file
+for file, except that the published one also contains `LIGHTING_NOTES.md`; a build from
+the working files installs and enables in a clean Blender 5.3.
+
+`.gitattributes` marks `docs/` as `export-ignore`, so GitHub's automatic "Source code"
+archives leave the notes out too.

@@ -25,7 +25,7 @@ Future possibilities:
   in the Display section lets the lights in the Blender scene shine on a splat and cast
   shadows on it, in EEVEE and Cycles. This is not true relighting: the sun and shadows from
   the capture stay baked into the colors, and the new light is added on top. Plans for
-  removing the captured light are in [LIGHTING_NOTES.md](LIGHTING_NOTES.md)
+  removing the captured light are in [docs/LIGHTING_NOTES.md](docs/LIGHTING_NOTES.md)
 - [ ] Automating more of the interior removal (clicks have more spatial weight, so text could add
   clicks)
 - [ ] Partitioning objects (I tried particulate on the Timberjack)
@@ -402,7 +402,7 @@ This adds light; it does not remove any. The sun and shadows from the capture st
 into the colors, so new shadows appear next to the old ones. It suits a headlight or work
 light, a change of mood, or a shadow from an object you add to the scene. The view-dependent
 color of the capture is not used while it is on. What it does underneath, and the plans for
-removing the captured light, are in [LIGHTING_NOTES.md](LIGHTING_NOTES.md).
+removing the captured light, are in [docs/LIGHTING_NOTES.md](docs/LIGHTING_NOTES.md).
 
 ## Headless (no Blender)
 
@@ -499,14 +499,14 @@ Blender.
   from under a vehicle can stay behind. [Ground Fill](#ground-fill-experimental) is a
   first answer for flat and gently sloped ground. Steep or patterned ground, and deciding
   which leftover splats belong to the vehicle, are still open; notes are in
-  [FEATURE_NOTES.md](FEATURE_NOTES.md).
+  [docs/FEATURE_NOTES.md](docs/FEATURE_NOTES.md).
 - **Touching objects** of the same kind can come out as one instance.
 - **Per-view prompting.** Each view is prompted on its own, so a prompt that is ambiguous
   in some views gives a soft vote there. The cleanup settles most of it.
 - **Speed** depends on the number of views, the resolution and the number of prompts.
 
 Measured results on real scenes, including what failed, are in
-[TEST_RESULTS.md](TEST_RESULTS.md).
+[docs/TEST_RESULTS.md](docs/TEST_RESULTS.md).
 
 ## Older ComfyUI setups
 
