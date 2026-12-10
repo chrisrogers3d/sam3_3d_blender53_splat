@@ -288,11 +288,33 @@ For what the automatic steps miss.
 | **Keep in Original** | Copy instead of move |
 | **Locator + Box** | Parent each new object to an Empty at its center, with a fitted box Empty |
 | **Add Locators + Boxes** | Make the locators and boxes without extracting |
+| **Export PLY** / **Export USD** | Write the selected splats to a file; see below |
 | **Clear Result** | Remove the result from the splat |
 
 The main button's label says what it will do. Locators sit at the opacity-weighted center;
 boxes fit the middle 98% of the splats and are turned about Z to the footprint. They go in
 the `SAM3 Locators` collection. A box Empty also works as the crop's **Box Object**.
+
+**Export.** Blender 5.3 reads splats but does not write them: its PLY export comes out
+empty and its USD export writes plain points. These two buttons, also under
+**File > Export**, write the selected splats (or the active one):
+
+- **Export PLY** writes one standard Gaussian splat PLY, the format splat viewers and
+  training tools use. **Up Axis** defaults to -Y, the usual convention for these files.
+- **Export USD** writes one `ParticleField3DGaussianSplat` prim per object under `/World`,
+  the splat type added in OpenUSD 26.03, in a Z-up stage in meters.
+
+Both write the splats where the objects stand in the scene, with the view-dependent color
+turned along with them. Switch **Apply Object Transforms** off to write each object's data
+unchanged (USD then puts the transform on the prim). Objects scaled differently along
+their axes are refused. The `sam3_*` attributes are not written.
+
+Checked so far: both files read back into Blender 5.3 with the same values and render the
+same as the scene. A 4.7 million splat car loaded in Unreal Engine 5.9 from the PLY (its
+built-in Gaussian splat plugin) and in Isaac Sim from the USD.
+
+In Unreal, two splats that overlap are drawn one over the other by default. Enter
+`r.GaussianSplat.Depth 2` in the console, or select both objects and export them as one PLY.
 
 ### Ground Fill (experimental)
 

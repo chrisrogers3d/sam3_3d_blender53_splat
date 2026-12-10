@@ -336,6 +336,9 @@ class SPLATSAM_PT_extract(_Child, bpy.types.Panel):
 
         col = lay.column(align=True)
         col.operator("splat_sam3.locators", icon="EMPTY_AXIS")
+        row = col.row(align=True)
+        row.operator("splat_sam3.export_ply", text="Export PLY", icon="EXPORT")
+        row.operator("splat_sam3.export_usd", text="Export USD", icon="EXPORT")
         col.separator()
         col.operator("splat_sam3.clear_result", icon="X")
 

@@ -40,6 +40,19 @@ def write_attr(pc, name, data_type, values):
     return a
 
 
+def export_arrays(obj):
+    """The splat data of obj as an export.py splat set, in the object's own frame."""
+    pc = obj.data
+    base = read_attr(pc, "radiance:base")
+    k = 0
+    while pc.attributes.get("radiance:sh_%d" % k) is not None:
+        k += 1
+    n = len(base)
+    sh = np.stack([read_attr(pc, "radiance:sh_%d" % i) for i in range(k)], axis=1) if k else np.zeros((n, 0, 3), np.float32)
+    return {"pos": read_attr(pc, "position"), "dc": base[:, :3], "alpha": base[:, 3],
+            "scale": read_attr(pc, "scale"), "rot": read_attr(pc, "rotation"), "sh": sh}
+
+
 def splat_arrays(obj):
     """World positions (n,3), uint8 colors (n,3), opacity (n,), world sigma (n,) or None."""
     from . import core
