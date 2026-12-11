@@ -553,3 +553,5 @@ into Blender with the
 [SuperSplat Blender addon](https://github.com/playcanvas/supersplat-blender-extension).
 
 The linotype splat in the Scene Lights section is by Paolo Tosolini ([@tosolini](https://superspl.at/user/tosolini)), CC BY 4.0. 
+
+The bike in leaves is ["Autumn in the woods (Windberg, Freital/Germany)"](https://superspl.at/scene/8615117a) by Marc ([@hollmar](https://superspl.at/user/hollmar)), CC BY 4.0.
