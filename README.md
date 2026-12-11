@@ -315,13 +315,17 @@ same as the scene. A 4.7 million splat car loaded in Unreal Engine 5.9 from the 
 built-in Gaussian splat plugin) and in Isaac Sim 6.2 from the USD.
 
 ![A splat of a rally car with its rear cover raised, on a black background in the Isaac Sim viewport](https://chrisrogers3d.graphics/sam3_splat/export_isaac.jpg)
-![The same car in Unreal Engine, standing oversized in a splat of a construction site with an excavator in front of it](https://chrisrogers3d.graphics/sam3_splat/export_unreal.jpg)
+![The same car in Unreal Engine, parked next to an excavator in a splat of a construction site](https://chrisrogers3d.graphics/sam3_splat/export_unreal.jpg)
 
 The car in Isaac Sim, from the USD file, and in Unreal Engine with a second splat, from
 the PLY file.
 
 In Unreal, two splats that overlap are drawn one over the other by default. Enter
 `r.GaussianSplat.Depth 2` in the console, or select both objects and export them as one PLY.
+
+If the splats look washed out in Unreal, that is Unreal's auto exposure and film tone curve,
+not the file. Turn on **Invert UE Tone Curve** on each splat component and add an unbound
+Post Process Volume with manual exposure (compensation 0, physical camera exposure off).
 
 ### Ground Fill (experimental)
 
