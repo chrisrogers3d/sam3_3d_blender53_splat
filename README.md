@@ -360,9 +360,8 @@ What it does:
 | **Flatten** | How flat the repaired ground is. 0 follows the heights of the ground around the spot, 1 lays it on a flat plane through them |
 | **Keep Leftovers** | Put the splats removed from above the ground in a hidden object ending in `_under`, instead of deleting them |
 
-Known limits: tested on one scene so far. Copies are not turned to match a slope, so steep
-ground will look wrong. Shadow detection is a brightness threshold and can take naturally
-dark ground. Patterned ground such as leaves is untried.
+Known limits: copies are not turned to match a slope, so steep ground will look wrong.
+Shadow detection is a brightness threshold and can take naturally dark ground.
 
 ### Display and Settings
 
