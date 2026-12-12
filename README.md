@@ -332,11 +332,11 @@ Post Process Volume with manual exposure (compensation 0, physical camera exposu
 Repairs the ground where an extracted object stood. It runs after **Extract** (with
 **Keep in Original** off) and uses no model: it copies real ground splats, so the fill
 looks like the ground around it from every angle. About 6 seconds on a 2 million splat
-scene.
+scene.  This forest scene took about 40.  Its all NumPy.
 
-![The site scan after the excavator was extracted: a dark hole and a ghost of the machine where it stood](https://chrisrogers3d.graphics/sam3_splat/fill_before.jpg)
+![Blender viewport of a forest Gaussian splat with a large dark hole in the leaf-covered ground where the harvester was removed, with the SAM3 panel and its Ground Fill settings on the right.](https://chrisrogers3d.graphics/sam3_splat/fill_forest_before.jpg)
 
-![The same scan after Ground Fill: the spot is covered with ground copied from around it](https://chrisrogers3d.graphics/sam3_splat/fill_after.jpg)
+![The same forest view after Ground Fill, with the hole covered by leaf litter that matches the surrounding ground.](https://chrisrogers3d.graphics/sam3_splat/fill_forest_after.jpg)
 
 Make the scene splat the active object. The box at the top of the section names the splat
 that will be repaired and the extracted objects it will fill under. It finds them by
@@ -357,6 +357,7 @@ What it does:
 | **Margin** | How far the repair reaches past the object's outline |
 | **Replace Shadow** | Also replace dark ground next to the object, which is its baked shadow. The level sets how dark counts: higher replaces more |
 | **Match Brightness** | How strongly each copied patch is brightened or darkened to fit its new place |
+| **Flatten** | How flat the repaired ground is. 0 follows the heights of the ground around the spot, 1 lays it on a flat plane through them |
 | **Keep Leftovers** | Put the splats removed from above the ground in a hidden object ending in `_under`, instead of deleting them |
 
 Known limits: tested on one scene so far. Copies are not turned to match a slope, so steep
