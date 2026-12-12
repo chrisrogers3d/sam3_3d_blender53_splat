@@ -338,6 +338,8 @@ scene.  This forest scene took about 40.  Its all NumPy.
 
 ![The same forest view after Ground Fill, with the hole covered by leaf litter that matches the surrounding ground.](https://chrisrogers3d.graphics/sam3_splat/fill_forest_after.jpg)
 
+The forest splat is ["Timberjack forestry harvester"](https://superspl.at/scene/e318cb3c) by Pavel Tanhäuser ([@tanha](https://superspl.at/user/tanha)), [CC BY-NC-ND 4.0](https://creativecommons.org/licenses/by-nc-nd/4.0/).
+
 Make the scene splat the active object. The box at the top of the section names the splat
 that will be repaired and the extracted objects it will fill under. It finds them by
 itself; if you select extracted objects, only those are used. An object is filled once.
