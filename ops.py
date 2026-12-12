@@ -1027,6 +1027,9 @@ from this splat, or on the selected ones"""
     recolor: FloatProperty(name="Match Brightness", default=0.85, min=0.0, max=1.0, subtype="FACTOR",
                            description="How strongly each copied patch is brightened or darkened to "
                                        "match the ground expected at its new place")
+    flatten: FloatProperty(name="Flatten", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                           description="How flat the repaired ground is. 0 follows the heights of the "
+                                       "ground around the spot, 1 lays it on a flat plane through them")
     keep_junk: BoolProperty(name="Keep Leftovers", default=True,
                             description="Put the splats removed from above the ground into a hidden "
                                         "object named after the extracted one, ending in _under")
@@ -1055,7 +1058,7 @@ from this splat, or on the selected ones"""
                 try:
                     r = groundfill.plan(pos, col.astype(np.float32) / 255.0, alpha, rp, ra, margin=self.margin,
                                         shadow=self.shadow_level if self.shadow else 0.0, recolor=self.recolor,
-                                        seed=self.seed, log=lambda s: None)
+                                        flatten=self.flatten, seed=self.seed, log=lambda s: None)
                 except (RuntimeError, ValueError, IndexError) as e:
                     failed.append(f"{rem.name}: {e}")
                     continue

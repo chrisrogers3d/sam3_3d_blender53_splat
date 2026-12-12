@@ -114,7 +114,7 @@ def _fill_one(scene, obj, R, args, log):
         r = groundfill.plan(pos, scene.colors().astype(np.float32) / 255.0, scene.alpha(),
                             obj.positions() @ R.T, obj.alpha(), margin=args.margin,
                             shadow=0.0 if args.no_shadow else args.shadow_level, recolor=args.recolor,
-                            seed=args.seed, log=log)
+                            flatten=args.flatten, seed=args.seed, log=log)
     except (RuntimeError, ValueError, IndexError) as e:
         raise Failed(f"ground fill failed: {e}") from e
     k = len(r["src"])
@@ -258,7 +258,8 @@ def cmd_segment(args, log):
         "objects": report, "fill": fill_stats,
         "settings": {"views": len(cfg["views"]), "resolution": args.resolution, "min_opacity": args.min_opacity,
                      "model": args.model, "seed": args.seed, "margin": args.margin,
-                     "shadow": 0.0 if args.no_shadow else args.shadow_level, "recolor": args.recolor},
+                     "shadow": 0.0 if args.no_shadow else args.shadow_level, "recolor": args.recolor,
+                     "flatten": args.flatten},
         "workdir": os.path.abspath(cfg["workdir"]), "timings_s": times,
     }
     with open(os.path.join(out_dir, "result.json"), "w") as fh:
@@ -295,6 +296,9 @@ def _fill_options(p):
                    help="ground darker than this share of the surroundings counts as shadow (default %(default)s)")
     g.add_argument("--recolor", type=float, default=0.85, metavar="F",
                    help="0..1, how strongly copied patches are brightened to match (default %(default)s)")
+    g.add_argument("--flatten", type=float, default=0.5, metavar="F",
+                   help="0..1, how flat the repaired ground is: 0 follows the heights around the spot, "
+                        "1 lays it on a plane through them (default %(default)s)")
     g.add_argument("--seed", type=int, default=0, help="choice of patches; same seed, same output (default 0)")
     g.add_argument("--leftovers", action="store_true",
                    help="also write the splats removed from above the ground, as <name>_under.ply")

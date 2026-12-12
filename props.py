@@ -230,6 +230,9 @@ class SPLATSAM_Settings(bpy.types.PropertyGroup):
     fill_recolor: FloatProperty(name="Match Brightness", default=0.85, min=0.0, max=1.0, subtype="FACTOR",
                                 description="How strongly each copied patch is brightened or darkened to "
                                             "match the ground expected at its new place")
+    fill_flatten: FloatProperty(name="Flatten", default=0.5, min=0.0, max=1.0, subtype="FACTOR",
+                                description="How flat the repaired ground is. 0 follows the heights of the "
+                                            "ground around the spot, 1 lays it on a flat plane through them")
     lights_amount: FloatProperty(name="Amount", default=1.0, min=0, max=1, subtype="FACTOR",
                                   update=_lights_amount,
                                   description="0 shows the splats as captured, 1 lights them only with the "

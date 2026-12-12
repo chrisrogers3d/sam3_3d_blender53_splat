@@ -265,6 +265,7 @@ class SPLATSAM_PT_fill(_Child, bpy.types.Panel):
         sub.enabled = st.fill_shadow
         sub.prop(st, "fill_shadow_level", text="")
         col.prop(st, "fill_recolor")
+        col.prop(st, "fill_flatten")
         col.prop(st, "fill_keep_junk")
         if len(todo) == 1:
             text = f"Fill under {todo[0].name}"
@@ -280,6 +281,7 @@ class SPLATSAM_PT_fill(_Child, bpy.types.Panel):
         op.shadow = st.fill_shadow
         op.shadow_level = st.fill_shadow_level
         op.recolor = st.fill_recolor
+        op.flatten = st.fill_flatten
         op.keep_junk = st.fill_keep_junk
 
 

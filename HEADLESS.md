@@ -50,7 +50,7 @@ python -m splat_sam3_seg.cli fill excavator_site_rest.ply excavator_site_excavat
 
 Ground repair only, the addon's Fill Ground: removes what is left above and under each object's
 footprint and covers it with ground patches copied from nearby. Options: `--margin`,
-`--no-shadow`, `--shadow-level`, `--recolor`, `--seed`, `--leftovers`, `--json FILE`.
+`--no-shadow`, `--shadow-level`, `--recolor`, `--flatten`, `--seed`, `--leftovers`, `--json FILE`.
 All files must share one frame, as the outputs of `segment` do.
 
 ## Frames
