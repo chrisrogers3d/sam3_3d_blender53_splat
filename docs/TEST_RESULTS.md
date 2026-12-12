@@ -3,6 +3,26 @@
 Notes from testing the addon on real splats. Each entry says what was run, what came out,
 and what is still unverified.
 
+## Forestry harvester: Ground Fill piled the copies into a cone (2026-12-12)
+
+Scene: a harvester in a forest, extracted as 12 objects (whole machine twice, arm, cabs,
+wheels), then Fill Ground under all 12.
+
+- Before: the ground height map rose to 3.8 m inside the repair area and the copied leaves
+  followed it, a cone about 4.5 m tall. Cause: the height of a cell is taken from whatever
+  holds its opacity, so a cell with a leftover of the machine (or a tree trunk) and no
+  ground counted as ground, and the smooth fill rose to it.
+- Change: cells that stick out more than 0.3 m above (0.6 m below) the local ground level
+  are ignored and filled in like the footprint. The local level is the lower quartile of
+  the heights in 1 m blocks, relative to a robustly fitted plane. A new **Flatten** control
+  (`--flatten`, default 0.5) pulls the repair toward the plane of the ground around it.
+- Run: `groundfill.plan()` on the scene's arrays, the 12 objects in turn. Copies more than
+  0.5 m above the surrounding ground: about 129,000 before, 0 after; highest copy under 0.2 m
+  above the median ground. Then the Fill Ground operator in Blender 5.3 in background mode
+  on the same file: finished, 1,507,557 splats copied, no cone in side views of the result.
+- Not checked: the rendered look in the viewport, a scene on a slope or with real bumps
+  under the object, the excavator and truck scenes with the new code, Flatten at 0 and 1.
+
 ## Excavator: ghost left behind after Extract (2026-12-07)
 
 Scene: a construction-site capture, 2.48M splats, one excavator. Text "excavator" plus
