@@ -26,10 +26,10 @@ Future possibilities:
   shadows on it, in EEVEE and Cycles. This is not true relighting: the sun and shadows from
   the capture stay baked into the colors, and the new light is added on top. Plans for
   removing the captured light are in [docs/LIGHTING_NOTES.md](docs/LIGHTING_NOTES.md)
-- [ ] Automating more of the interior removal (clicks have more spatial weight, so text could add
-  clicks)
-- [ ] Partitioning objects (I tried particulate on the Timberjack)
-- [ ] Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable)
+- [-] Automating more of the interior removal (clicks have more spatial weight, so text could add
+  clicks) (uncommitted experimental silhouette based approach, i think a hybrid between 2 will be best)
+- [-] Partitioning objects (I tried particulate on the Timberjack, Claude Opus does a good job)
+- [x] Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable) (I have made the dirt diggable for a RBD/MPM demo with Newton/Warp/Isaac)
 - [ ] Segmented object to character (this experiment started as an auto-rigger)
 - [ ] Frontends for Unreal 5.9 (native splats), Omniverse, Houdini, HuggingFace
 - [ ] Wasm/WebGPU backend, React frontend for SuperSplat editor, ThreeJS, WebXR
