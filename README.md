@@ -29,7 +29,7 @@ Future possibilities:
 - [x] Automating more of the interior removal (clicks have more spatial weight, so text could add
   clicks) (uncommitted experimental silhouette based approach, i think a hybrid between 2 will be best)
 - [x] Partitioning objects (I tried particulate on the Timberjack, Claude Opus does a good job)
-- [x] Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable) (I have made the dirt diggable for a RBD/MPM demo with Newton/Warp/Isaac)
+- [x] Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable) (I have made the dirt diggable for a RBD/MPM demo with Newton/Warp/Isaac) ([video: splat to sim to splat](https://chrisrogers3d.graphics/videos/volvo_dig_quarry_take5_splat_dirt_shadows.webm))
 - [ ] Segmented object to character (this experiment started as an auto-rigger)
 - [ ] Frontends for Unreal 5.9 (native splats), Omniverse, Houdini, HuggingFace
 - [ ] Wasm/WebGPU backend, React frontend for SuperSplat editor, ThreeJS, WebXR
