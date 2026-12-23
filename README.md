@@ -32,7 +32,8 @@ Future possibilities:
 - [x] Segmented object to simready for RBD, MPM, PBD (make the pile of dirt diggable) (I have made the dirt diggable for a RBD/MPM demo with Newton/Warp/Isaac) ([video: splat to sim to splat](https://chrisrogers3d.graphics/videos/volvo_dig_quarry_take5_splat_dirt_shadows.webm))
 - [ ] Segmented object to character (this experiment started as an auto-rigger)
 - [ ] Frontends for Unreal 5.9 (native splats), Omniverse, Houdini, HuggingFace
-- [ ] Wasm/WebGPU backend, React frontend for SuperSplat editor, ThreeJS, WebXR
+- [x] WebGPU backend with a three.js frontend: ported to the browser as a proof of concept, [sam3_splat_webgpu](https://github.com/chrisrogers3d/sam3_splat_webgpu) ([live demo](https://chrisrogers3d.graphics/sam3splatwebgpu/), [video](https://chrisrogers3d.graphics/videos/car_webgpu_sam3_splat_segmentor.mp4))
+- [ ] React frontend for SuperSplat editor, WebXR
 
 **Claude says:**
 
